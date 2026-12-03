@@ -1,0 +1,39 @@
+Package: DemoKinLineage
+Title: Kinship Models by Maternal and Paternal Lineage
+Version: 0.1.0
+Authors@R: c(
+    person("Diego", "Alburez-Gutierrez", email = "alburezgutierrez@demogr.mpg.de", role = c("aut", "cre")))
+Description: Two-sex, time-varying matrix kinship models (Caswell 2022
+    <doi:10.4054/DemRes.2022.47.13>; Caswell and Song 2021
+    <doi:10.4054/DemRes.2021.45.16>) in which every type of relative is split by
+    the sex of each intermediate relative between the focal person and the kin:
+    maternal and paternal grandparents and great-grandparents, the mother's and
+    the father's older and younger siblings, cousins through each of them, nieces
+    and nephews through sisters and brothers, grandchildren through daughters and
+    sons. The package follows the structure and output conventions of 'DemoKin';
+    its main function has the arguments and the output of DemoKin::kin2sex().
+License: MIT + file LICENSE
+Encoding: UTF-8
+LazyData: true
+Roxygen: list(markdown = TRUE)
+Depends:
+    R (>= 4.1)
+Imports:
+    data.table,
+    dplyr,
+    graphics,
+    magrittr,
+    stats,
+    utils
+Suggests:
+    DemoKin,
+    ggplot2,
+    knitr,
+    rmarkdown,
+    testthat (>= 3.0.0),
+    tidyr
+VignetteBuilder: knitr
+URL: https://alburezg.github.io/DemoKinLineage/, https://github.com/alburezg/DemoKinLineage
+BugReports: https://github.com/alburezg/DemoKinLineage/issues
+Config/testthat/edition: 3
+Config/roxygen2/version: 8.1.0

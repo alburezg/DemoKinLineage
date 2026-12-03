@@ -1,0 +1,35 @@
+url: https://alburezg.github.io/DemoKinLineage/
+
+template:
+  bootstrap: 5
+  bootswatch: united
+
+reference:
+  - title: "Main function"
+    desc: "Two-sex, time-varying kinship model with every kin type split by lineage; same arguments and output as DemoKin::kin2sex()."
+    contents:
+      - kin2sex_lineage
+  - title: "Engines"
+    desc: "The stable (time-invariant) model, the time-varying projection and the one-year step, plus the dense projection matrices for inspection."
+    contents:
+      - kin_time_invariant_2sex_lineage
+      - kin_time_variant_2sex_lineage
+      - timevarying_kin_2sex_lineage
+      - build_matrices_2sex
+  - title: "Helpers"
+    desc: "Labels for the lineage codes and the kinship diagram."
+    contents:
+      - rename_kin
+      - plot_diagram
+  - title: "Data"
+    desc: "The lineage codes and the example rates for Pakistan (UN WPP 2024)."
+    contents:
+      - demokin_lineage_codes
+      - pak_px
+      - pak_fx
+      - pak_nx
+
+articles:
+  - title: "Vignettes"
+    contents:
+      - lineage_kinship

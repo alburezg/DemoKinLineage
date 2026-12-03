@@ -1,0 +1,159 @@
+#' Estimate kin counts by lineage in a two-sex framework
+#'
+#' @description Two-sex matrix kinship model (Caswell, 2022) in which every
+#'   kin type is split by the sex of each intermediate relative between Focal
+#'   and the kin: maternal and paternal grandparents, the mother's and the
+#'   father's older and younger siblings, cousins through each of them, and so
+#'   on. The function has the arguments and the output of
+#'   `DemoKin::kin2sex()`; the only difference for the user is that the `kin`
+#'   column holds the 32 lineage codes of [demokin_lineage_codes] instead of
+#'   the 14 DemoKin codes. The sex of the kin themselves is given by
+#'   `sex_kin`, as in DemoKin.
+#'
+#'   Lineage codes are the DemoKin code followed by a hyphen and one letter
+#'   per intermediate relative, read from Focal outwards: `m` when the link
+#'   passes through a female relative, `p` when it passes through a male
+#'   relative. Types with no intermediate relative keep the plain DemoKin code
+#'   (`d`, `m`, `os`, `ys`).
+#'   For example `gm-p` are the paternal grandparents (`gm-p` with
+#'   `sex_kin = "m"`, the paternal grandfather), `ya-m` are the mother's younger
+#'   siblings (`sex_kin = "f"`, her younger sisters: the maternal younger
+#'   aunts) and `coa-mp` are the children of the mother's older brothers.
+#'   See [demokin_lineage_codes] for the full list.
+#'
+#'   The model is time-varying by default (`time_invariant = FALSE`): rates are
+#'   matrices with years in columns and the population is assumed stable before
+#'   the first year. With `time_invariant = TRUE` the stable model (the boundary
+#'   condition of the time-varying one) is returned for the rates of a single
+#'   year.
+#' @details Every DemoKin two-sex kin count is the sum of its lineage
+#'   components, e.g. `gm = gm-m + gm-p` and `coa = coa-mm + coa-mp + coa-pm + coa-pp`.
+#'   `output_kin` accepts lineage codes, DemoKin codes (summed over their
+#'   components and returned under the DemoKin label), partial lineage codes
+#'   (`"ggm-m"` = great-grandparents through the mother, `"c-m"` = all maternal
+#'   cousins: every type of the base whose lineage letters start with the
+#'   requested ones) and DemoKin's grouped aliases `"s"`, `"n"`, `"a"`, `"c"`,
+#'   also with lineage letters (`"a-p"` = the father's siblings).
+#'
+#'   **Siblings.** All siblings are the children of Focal's mother, for a
+#'   Focal of either sex (younger siblings are recruited through the mother's
+#'   fertility, as in DemoKin; older siblings are the children a woman had
+#'   before Focal's birth). DemoKin initialises older siblings of a male Focal
+#'   from the children of a man, computed with male fertility, which is
+#'   inconsistent with its younger siblings and with the aunts/uncles and
+#'   cousins derived from them. For a female Focal the two packages agree; for
+#'   a male Focal `os`, `nos`, `oa` and `coa` (and their lineage parts) differ.
+#' @param pf,pm numeric. Female and male survival probabilities: matrices with
+#'   ages in rows and years in columns (column names = years), or vectors for
+#'   `time_invariant = TRUE`.
+#' @param ff,fm numeric. Female and male age-specific fertility rates (births of
+#'   both sexes per person), same layout as `pf`.
+#' @param time_invariant logical. `FALSE` (default) for the time-varying model;
+#'   `TRUE` for the stable model (if matrices are given, their first year is
+#'   used, with a message).
+#' @param sex_focal character. `"f"` for a female Focal (default), `"m"` for a
+#'   male Focal.
+#' @param birth_female numeric. Proportion of births that are female; a single
+#'   value or one value per year.
+#' @param pif,pim numeric. Age distributions of mothers and fathers at birth
+#'   (vectors, or matrices with years in columns). Optional.
+#' @param nf,nm numeric. Female and male population by age and year (counts or
+#'   proportions), used to compute `pif`/`pim` in the time-varying model.
+#'   Optional.
+#' @param output_cohort integer. Birth cohorts to return (time-varying model).
+#' @param output_period integer. Calendar years to return (time-varying model).
+#' @param output_kin character. Kin types to return; `NULL` (default) returns
+#'   all 32 lineage types. See Details.
+#' @param output_age_focal integer. Focal ages to keep in the output.
+#' @param output_year_last logical. Keep the year after the last input year
+#'   (living kin only; its deaths are unknown). Default `FALSE`, as in DemoKin.
+#' @param summary_kin logical. Return `kin_summary` together with `kin_full`.
+#'   Default `TRUE`.
+#' @return A list with:
+#' \describe{
+#'  \item{kin_full}{a data frame with `year`, `cohort`, `age_focal`, `sex_kin`,
+#'   `kin`, `age_kin`, `living` (expected number of kin alive at the start of
+#'   the year, or at Focal's exact age in the stable model) and `dead` (expected
+#'   number dying during the following year).}
+#'  \item{kin_summary}{indicators by `age_focal`, `kin`, `sex_kin` and
+#'   `year`/`cohort`: `count_living`, `mean_age`, `sd_age`, `count_dead`,
+#'   `count_cum_dead`, `mean_age_lost`, computed as in DemoKin.}
+#' }
+#' With `summary_kin = FALSE`, only `kin_full`.
+#' @references
+#' Caswell, H. (2022). The formal demography of kinship IV: Two-sex models and
+#' their approximations. Demographic Research, 47, 359-396.
+#'
+#' Caswell, H. and Song, X. (2021). The formal demography of kinship III:
+#' Kinship dynamics with time-varying demographic rates. Demographic Research,
+#' 45, 517-546.
+#' @seealso [rename_kin()], [demokin_lineage_codes], [kin_time_variant_2sex_lineage()]
+#' @examples
+#' # Maternal and paternal grandparents of women in Pakistan, 2000
+#' # (time-varying model, rates of 1950-2023)
+#' k <- kin2sex_lineage(pak_pf, pak_pm, pak_ff, pak_fm,
+#'                      nf = pak_nf, nm = pak_nm,
+#'                      output_period = 2000, output_kin = c("gm-m", "gm-p"))
+#' head(k$kin_summary)
+#' # All 32 lineage kin types for the 1980 birth cohort
+#' \donttest{
+#' k80 <- kin2sex_lineage(pak_pf, pak_pm, pak_ff, pak_fm,
+#'                        nf = pak_nf, nm = pak_nm, output_cohort = 1980)
+#' subset(k80$kin_summary, age_focal == 20)
+#' }
+#' @export
+kin2sex_lineage <- function(pf = NULL, pm = NULL, ff = NULL, fm = NULL,
+                            time_invariant = FALSE,
+                            sex_focal = "f",
+                            birth_female = 1 / 2.04,
+                            pif = NULL, pim = NULL,
+                            nf = NULL, nm = NULL,
+                            output_cohort = NULL, output_period = NULL, output_kin = NULL,
+                            output_age_focal = NULL, output_year_last = FALSE,
+                            summary_kin = TRUE) {
+  year <- cohort <- age_focal <- sex_kin <- kin <- age_kin <- living <- dead <- NULL
+  if (is.null(pf) || is.null(pm) || is.null(ff) || is.null(fm)) stop("pf, pm, ff and fm are required.")
+  sex_focal <- match.arg(sex_focal, c("f", "m"))
+  map <- expand_lineage_kin(output_kin)
+  kin_needed <- unique(map$kin)
+
+  if (time_invariant) {
+    if (is.matrix(pf)) {
+      y1 <- colnames(pf)[1]
+      message("time_invariant = TRUE, but pf is not a vector. Assuming stable population with ", y1, ".")
+      pf <- pf[, 1]; pm <- pm[, 1]; ff <- ff[, 1]; fm <- fm[, 1]
+      if (is.matrix(pif)) pif <- pif[, 1]
+      if (is.matrix(pim)) pim <- pim[, 1]
+      if (!is.null(nf) && is.matrix(nf) && is.null(pif)) pif <- nf[, 1] * ff / sum(nf[, 1] * ff)
+      if (!is.null(nm) && is.matrix(nm) && is.null(pim)) pim <- nm[, 1] * fm / sum(nm[, 1] * fm)
+    }
+    kin_full <- kin_time_invariant_2sex_lineage(pf, pm, ff, fm, sex_focal = sex_focal,
+                                                birth_female = birth_female[1], pif = pif, pim = pim,
+                                                output_kin = kin_needed)
+    kin_full <- data.table::as.data.table(kin_full)
+    kin_full[, `:=`(year = NA_integer_, cohort = NA_integer_)]
+  } else {
+    if (!is.matrix(pf))
+      stop("The time-varying model needs matrices with years in columns; use time_invariant = TRUE for vectors.")
+    years_data <- as.integer(colnames(pf))
+    kin_full <- kin_time_variant_2sex_lineage(pf, pm, ff, fm, sex_focal = sex_focal,
+                                              birth_female = birth_female, pif = pif, pim = pim,
+                                              nf = nf, nm = nm,
+                                              output_cohort = output_cohort, output_period = output_period,
+                                              output_kin = kin_needed)
+    if (!output_year_last) kin_full <- kin_full[year <= max(years_data)]
+    message("Assuming stable population before ", min(years_data), ".")
+  }
+
+  # sum lineage components under the requested labels
+  if (!identical(map$label, map$kin)) kin_full <- regroup_lineage(kin_full, map)
+  data.table::setcolorder(kin_full, c("year", "cohort", "age_focal", "sex_kin", "kin", "age_kin", "living", "dead"))
+  if (!is.null(output_age_focal)) kin_full <- kin_full[age_focal %in% output_age_focal]
+  data.table::setorder(kin_full, year, kin, sex_kin, age_kin, age_focal, na.last = TRUE)
+
+  if (!summary_kin) return(as.data.frame(kin_full))
+  group_vars <- if (!is.null(output_cohort)) "cohort" else if (!is.null(output_period)) "year" else c("year", "cohort")
+  if (time_invariant) group_vars <- c("year", "cohort")
+  kin_summary <- kin_summary_lineage(kin_full, group_vars)
+  list(kin_full = as.data.frame(kin_full), kin_summary = kin_summary)
+}
