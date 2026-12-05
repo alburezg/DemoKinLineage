@@ -12,9 +12,11 @@
 #'   relative keep the plain DemoKin code (`d`, `m`, `os`, `ys`). The sex of
 #'   the kin themselves is not part of the code (column `sex_kin` of the
 #'   output).
-#' @format A data frame with 64 rows and 8 columns:
+#' @format A data frame with 64 rows and 9 columns:
 #' \describe{
 #'  \item{kin}{the code}
+#'  \item{anthro}{the same kin type as a kinship path in the notation of
+#'   anthropologists (`MP`, `FeBC`, `PGC`), as accepted by `output_kin_anthro`}
 #'  \item{DemoKin}{the DemoKin two-sex code of which it is a part (`s`, `n`,
 #'   `a`, `c` for DemoKin's groups)}
 #'  \item{lineage}{the lineage letters (the part after the hyphen)}
@@ -24,7 +26,7 @@
 #'   kin and kin of both sexes, used by [rename_kin()]}
 #' }
 #' @examples
-#' subset(demokin_lineage_codes, level == "lineage", c(kin, DemoKin, Labels_2sex))
+#' subset(demokin_lineage_codes, level == "lineage", c(kin, anthro, Labels_2sex))
 "demokin_lineage_codes"
 
 #' Pakistan 1950-2023: survival probabilities by sex (WPP 2024)

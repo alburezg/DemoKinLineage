@@ -31,8 +31,8 @@ codes (as returned by this function or by
 }
 \value{
 A named list of \verb{4A x A} matrices for the next year, one per
-lineage code (for a male Focal also the auxiliary \code{d_f}, \code{gd-m_f} and
-\code{gd-p_f}: the descendants of a woman, used to initialise the siblings).
+lineage code (for a male Focal also the auxiliary \code{d_f}, \code{mgd_f} and
+\code{pgd_f}: the descendants of a woman, used to initialise the siblings).
 }
 \description{
 Internal engine of \code{\link[=kin_time_variant_2sex_lineage]{kin_time_variant_2sex_lineage()}}: projects

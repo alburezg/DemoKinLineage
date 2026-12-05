@@ -22,9 +22,8 @@ Builds the matrices of Caswell's (2022) two-sex kinship model
 exactly as \code{DemoKin} does: \code{Ut} (survival to the next age and transition
 to the dead states), \code{Ft} (fertility of female and male kin) and
 \code{Ft_star} (fertility of female kin only, used for siblings and for the
-parents' siblings). \code{DemoKinLineage} does not multiply by these matrices
-(it uses their structure, see the internal \code{U_times()} and \code{F_times()}),
-but they define the model and are used in the tests.
+parents' siblings). The model functions do not build these matrices; they
+compute the products with them directly from the rates.
 }
 \examples{
 mats <- build_matrices_2sex(pak_pf[, "2000"], pak_pm[, "2000"],

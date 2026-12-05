@@ -1,5 +1,5 @@
 # Builds the data set `demokin_lineage_codes`: the 32 lineage kin codes, their DemoKin
-# base code, lineage prefix, path and labels, plus the aggregated codes that
+# base code, lineage prefix, kinship path and labels, plus the aggregated codes that
 # `output_kin` accepts (DemoKin codes, groups and partial prefixes).
 # Run from the package root: source("data-raw/demokin_lineage_codes.R")
 
@@ -91,4 +91,24 @@ aggregates <- rbind(
 )
 demokin_lineage_codes <- rbind(codes, aggregates)
 rownames(demokin_lineage_codes) <- NULL
+
+# Kinship paths: those of the 32 types come from the package; an aggregate gets
+# the sex-neutral path that selects the same types (checked below).
+devtools::load_all(".", quiet = TRUE)
+aggregate_paths <- c(
+  gd = "CC", ggd = "CCC", "ggd-m" = "DCC", "ggd-p" = "SCC",
+  gm = "PP", ggm = "PPP", "ggm-m" = "MPP", "ggm-p" = "FPP",
+  s = "G", nos = "eGC", nys = "yGC", n = "GC", "n-m" = "ZC", "n-p" = "BC",
+  oa = "PeG", ya = "PyG", a = "PG", "a-m" = "MG", "a-p" = "FG",
+  coa = "PeGC", cya = "PyGC", c = "PGC", "c-m" = "MGC", "c-p" = "FGC",
+  "coa-m" = "MeGC", "coa-p" = "FeGC", "cya-m" = "MyGC", "cya-p" = "FyGC",
+  "c-mm" = "MZC", "c-mp" = "MBC", "c-pm" = "FZC", "c-pp" = "FBC")
+demokin_lineage_codes$anthro <- c(lineage_paths, aggregate_paths)[demokin_lineage_codes$kin]
+stopifnot(!anyNA(demokin_lineage_codes$anthro), !anyDuplicated(demokin_lineage_codes$anthro))
+for (i in seq_len(nrow(demokin_lineage_codes))) {
+  by_code <- expand_lineage_kin(demokin_lineage_codes$kin[i])$kin
+  by_path <- expand_lineage_kin(demokin_lineage_codes$anthro[i])$kin
+  stopifnot(setequal(by_code, by_path))
+}
+demokin_lineage_codes <- demokin_lineage_codes[, c("kin", "anthro", setdiff(names(demokin_lineage_codes), c("kin", "anthro")))]
 usethis::use_data(demokin_lineage_codes, overwrite = TRUE)

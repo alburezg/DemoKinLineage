@@ -5,9 +5,11 @@
 \alias{demokin_lineage_codes}
 \title{Lineage kin codes and labels}
 \format{
-A data frame with 64 rows and 8 columns:
+A data frame with 64 rows and 9 columns:
 \describe{
 \item{kin}{the code}
+\item{anthro}{the same kin type as a kinship path in the notation of
+anthropologists (\code{MP}, \code{FeBC}, \code{PGC}), as accepted by \code{output_kin_anthro}}
 \item{DemoKin}{the DemoKin two-sex code of which it is a part (\code{s}, \code{n},
 \code{a}, \code{c} for DemoKin's groups)}
 \item{lineage}{the lineage letters (the part after the hyphen)}
@@ -35,6 +37,6 @@ the kin themselves is not part of the code (column \code{sex_kin} of the
 output).
 }
 \examples{
-subset(demokin_lineage_codes, level == "lineage", c(kin, DemoKin, Labels_2sex))
+subset(demokin_lineage_codes, level == "lineage", c(kin, anthro, Labels_2sex))
 }
 \keyword{datasets}

@@ -13,7 +13,8 @@ rename_kin(df, sex = "f")
 \item{sex}{character. \code{"f"}: labels for female kin (\code{"Mother's older sisters"}), \code{"m"}: labels for male kin (\code{"Mother's older brothers"}),
 \code{"2sex"}: labels for kin of both sexes (\code{"Mother's older siblings"}).
 Default \code{"f"}. With \code{sex = "auto"}, the label follows the \code{sex_kin}
-column of \code{df} row by row.}
+column of \code{df} row by row. A kinship path whose last letter gives the
+sex of the kin (\code{"MM"}, \code{"FBD"}) is always labelled with that sex.}
 }
 \value{
 \code{df} with the column \code{kin_label} added.
@@ -21,8 +22,9 @@ column of \code{df} row by row.}
 \description{
 Adds a column \code{kin_label} with the meaning of each code in the
 \code{kin} column, looked up in \link{demokin_lineage_codes}. Works with the 32
-lineage codes and with the aggregated codes that \code{output_kin} accepts
-(DemoKin codes, partial lineage codes and groups); unknown codes get \code{NA}.
+lineage codes, with the aggregated codes that \code{output_kin} accepts
+(DemoKin codes, partial lineage codes and groups) and with kinship paths
+(\code{"MeBC"}, \code{"PP"}, \code{"MM"}); unknown codes get \code{NA}.
 }
 \examples{
 k <- kin2sex_lineage(pak_pf[, "2000"], pak_pm[, "2000"],
@@ -30,4 +32,10 @@ k <- kin2sex_lineage(pak_pf[, "2000"], pak_pm[, "2000"],
                      time_invariant = TRUE,
                      output_kin = c("gm-m", "gm-p", "oa-m"))
 head(rename_kin(k$kin_summary, sex = "2sex"))
+# kinship paths: the label of "MM" is always for female kin
+kp <- kin2sex_lineage(pak_pf[, "2000"], pak_pm[, "2000"],
+                      pak_ff[, "2000"], pak_fm[, "2000"],
+                      time_invariant = TRUE,
+                      output_kin_anthro = c("MP", "MM"))
+head(rename_kin(kp$kin_summary, sex = "2sex"))
 }

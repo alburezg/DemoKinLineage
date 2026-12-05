@@ -149,19 +149,6 @@ kin_time_variant_2sex_lineage <- function(pf, pm, ff, fm,
   out[]
 }
 
-# projection matrix A = bdiag(Uf, Um) + Ft_star[1:2A, 1:2A] of one year (dense)
-stable_pi_2sex_matrix <- function(r) {
-  A <- r$A
-  AA <- matrix(0, 2 * A, 2 * A)
-  AA[cbind(2:A, 1:(A - 1))] <- r$pf[-A]
-  AA[A, A] <- r$pf[A]
-  AA[cbind(A + 2:A, A + 1:(A - 1))] <- r$pm[-A]
-  AA[2 * A, 2 * A] <- r$pm[A]
-  AA[1, 1:A] <- AA[1, 1:A] + r$bf * r$ff
-  AA[A + 1, 1:A] <- AA[A + 1, 1:A] + (1 - r$bf) * r$ff
-  AA
-}
-
 #' One-year projection of the lineage kin matrices
 #'
 #' @description Internal engine of [kin_time_variant_2sex_lineage()]: projects
@@ -179,11 +166,11 @@ stable_pi_2sex_matrix <- function(r) {
 #'   codes (as returned by this function or by
 #'   `kin_time_invariant_2sex_lineage(..., list_output = TRUE)`).
 #' @return A named list of `4A x A` matrices for the next year, one per
-#'   lineage code (for a male Focal also the auxiliary `d_f`, `gd-m_f` and
-#'   `gd-p_f`: the descendants of a woman, used to initialise the siblings).
+#'   lineage code (for a male Focal also the auxiliary `d_f`, `mgd_f` and
+#'   `pgd_f`: the descendants of a woman, used to initialise the siblings).
 #' @export
 timevarying_kin_2sex_lineage <- function(pf, pm, ff, fm, birth_female, pit, sex_focal, pkin) {
-  names(pkin) <- to_internal_code(names(pkin))   # the engine indexes the matrices by the internal names
+  names(pkin) <- to_internal_code(names(pkin))   # matrices are indexed by the internal names
   r <- lineage_rates(pf, pm, ff, fm, birth_female)
   A <- r$A
   om <- A - 1

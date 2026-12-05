@@ -7,3 +7,4 @@ inst/doc
 *.Rcheck/
 *.tar.gz
 data-raw/*.rds
+/Meta/

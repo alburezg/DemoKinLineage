@@ -118,3 +118,74 @@ test_that("rename_kin() labels lineage and aggregated codes", {
   expect_equal(rename_kin(df, "auto")$kin_label[1:2], c("Maternal grandmother", "Paternal grandfather"))
   expect_error(rename_kin(data.frame(x = 1)), "column named kin")
 })
+
+test_that("output_kin_anthro expands kinship paths", {
+  ex <- function(...) DemoKinLineage:::expand_lineage_kin(output_kin_anthro = c(...))
+  e <- ex("MP", "FeBC", "FG", "PP", "MM", "FBD", "G", "eZ", "C", "M")
+  expect_identical(e$kin[e$label == "MP"], "gm-m")
+  expect_identical(e$kin[e$label == "FeBC"], "coa-pp")
+  expect_setequal(e$kin[e$label == "FG"], c("oa-p", "ya-p"))
+  expect_setequal(e$kin[e$label == "PP"], c("gm-m", "gm-p"))
+  expect_identical(e$kin[e$label == "MM"], "gm-m")
+  expect_setequal(e$kin[e$label == "FBD"], c("coa-pp", "cya-pp"))
+  expect_setequal(e$kin[e$label == "G"], c("os", "ys"))
+  expect_identical(e$kin[e$label == "eZ"], "os")
+  expect_identical(e$kin[e$label == "C"], "d")
+  expect_identical(e$kin[e$label == "M"], "m")
+  sex <- c(tapply(e$sex, e$label, unique))
+  expect_equal(unname(sex[c("MM", "FBD", "eZ", "M")]), c("f", "f", "f", "f"))
+  expect_true(all(is.na(sex[c("MP", "FeBC", "FG", "PP", "G", "C")])))
+  # every path in the codes table selects the same lineage types as its code
+  codes <- demokin_lineage_codes
+  for (i in seq_len(nrow(codes))) {
+    expect_setequal(ex(codes$anthro[i])$kin, DemoKinLineage:::expand_lineage_kin(codes$kin[i])$kin)
+  }
+  for (bad in c("MX", "eM", "MeP", "Mp", "GM", "MPPPP", "eyG", "gm-m"))
+    expect_error(ex(bad), "Unknown kinship path")
+  # output_kin is unchanged: case-insensitive DemoKin-style codes, paths rejected with a hint
+  expect_setequal(DemoKinLineage:::expand_lineage_kin("GM")$kin, c("gm-m", "gm-p"))
+  expect_error(DemoKinLineage:::expand_lineage_kin("MBC"), "output_kin_anthro")
+  expect_error(DemoKinLineage:::expand_lineage_kin("gm", "MM"), "not both")
+  expect_error(ex("gm-m"), "go in output_kin")
+  for (bad in c("gm-", "-m", "gm--m", "gm-mp", "c-mm-p", "os-m", "mp"))
+    expect_error(DemoKinLineage:::expand_lineage_kin(bad), "Unknown kin code")
+  expect_identical(DemoKinLineage:::expand_lineage_kin("gm-m\u00a0")$kin, "gm-m")
+  expect_identical(ex(" MP ")$kin, "gm-m")
+  for (empty in list(NA, NA_character_, character(0), "", c("gm", NA)))
+    expect_error(DemoKinLineage:::expand_lineage_kin(empty), "missing or empty")
+  expect_error(ex(NA), "missing or empty")
+  expect_error(DemoKinLineage:::expand_lineage_kin(1:3), "character vector")
+  expect_error(ex(list("MP")), "character vector")
+  expect_identical(ex(factor("MP"))$kin, "gm-m")
+})
+
+test_that("paths give the same numbers as codes and filter the sex of the kin", {
+  k <- suppressMessages(kin2sex_lineage(pak_pf[, yrs], pak_pm[, yrs], pak_ff[, yrs], pak_fm[, yrs],
+                                        output_period = 2000, output_age_focal = c(0, 30),
+                                        output_kin = c("gm-m", "c-p")))
+  ka <- suppressMessages(kin2sex_lineage(pak_pf[, yrs], pak_pm[, yrs], pak_ff[, yrs], pak_fm[, yrs],
+                                         output_period = 2000, output_age_focal = c(0, 30),
+                                         output_kin_anthro = c("MP", "MM", "MF", "FGC", "FBD")))
+  s <- data.table::rbindlist(list(k$kin_summary, ka$kin_summary))
+  key <- function(lab) s[kin == lab][order(age_focal, sex_kin)]
+  expect_equal(key("MP")$count_living, key("gm-m")$count_living, tolerance = 1e-12)
+  expect_equal(key("FGC")$count_living, key("c-p")$count_living, tolerance = 1e-12)
+  expect_identical(unique(key("MM")$sex_kin), "f")
+  expect_identical(unique(key("MF")$sex_kin), "m")
+  expect_identical(unique(key("FBD")$sex_kin), "f")
+  expect_equal(key("MM")$count_living, key("gm-m")[sex_kin == "f"]$count_living, tolerance = 1e-12)
+})
+
+test_that("kin2sex_lineage() refuses output_kin and output_kin_anthro together", {
+  expect_error(kin2sex_lineage(pak_pf[, "2000"], pak_pm[, "2000"], pak_ff[, "2000"], pak_fm[, "2000"],
+                               time_invariant = TRUE, output_kin = "gm", output_kin_anthro = "MM"),
+               "not both")
+})
+
+test_that("rename_kin() labels kinship paths", {
+  df <- data.frame(kin = c("MP", "MM", "FBD", "PGC", "m", "M", "MX"), sex_kin = "m")
+  expect_equal(rename_kin(df, "2sex")$kin_label,
+               c("Maternal grandparents", "Maternal grandmother", "Father's brothers' daughters",
+                 "Cousins", "Parents", "Mother", NA))
+  expect_equal(rename_kin(df, "auto")$kin_label[1], "Maternal grandfather")
+})

@@ -11,14 +11,13 @@
 #
 # The projection matrices Ut (survival and death), Ft (fertility of female and
 # male kin) and Ft_star (fertility of female kin only) are the same as in
-# DemoKin (see build_matrices_2sex() below, kept for inspection and tests).
-# Because Ut has at most two non-zero entries per column and Ft / Ft_star have
-# non-zero entries in only two rows, the products Ut %*% K, Ft %*% K and
-# Ft_star %*% K are computed from the rate vectors directly (U_times(),
-# F_times()). They are mathematically identical to the dense products and the
-# test suite checks the identity numerically.
+# DemoKin (see build_matrices_2sex() below). Because Ut has at most two non-zero
+# entries per column and Ft / Ft_star have non-zero entries in only two rows,
+# the products Ut %*% K, Ft %*% K and Ft_star %*% K are computed from the rate
+# vectors directly (U_times(), F_times()). The tests check that they equal the
+# dense products.
 
-# ---- kin codes --------------------------------------------------------------------------------
+# Kin codes
 
 # The 32 lineage kin types in the package's canonical order, with the DemoKin
 # base code and the lineage prefix (one letter per intermediate relative,
@@ -61,37 +60,122 @@ to_internal_code <- function(x) ifelse(x %in% names(lineage_internal), lineage_i
 # DemoKin's grouped aliases
 demokin_groups <- list(s = c("os", "ys"), n = c("nos", "nys"), a = c("oa", "ya"), c = c("coa", "cya"))
 
-#' Expand kin codes requested in `output_kin` into lineage codes
+# Kinship paths
+
+# The 32 lineage types as kinship paths in the notation of anthropologists, read
+# from Focal outwards: M mother, F father, D daughter, S son, Z sister, B brother,
+# and P parent, C child, G sibling when the sex is left open; e and y mark an
+# older and a younger sibling. The last letter is always sex-neutral, because the
+# sex of the kin is the column sex_kin.
+lineage_paths <- c(
+  "d" = "C", "gd-m" = "DC", "gd-p" = "SC",
+  "ggd-mm" = "DDC", "ggd-mp" = "DSC", "ggd-pm" = "SDC", "ggd-pp" = "SSC",
+  "m" = "P", "gm-m" = "MP", "gm-p" = "FP",
+  "ggm-mm" = "MMP", "ggm-mp" = "MFP", "ggm-pm" = "FMP", "ggm-pp" = "FFP",
+  "os" = "eG", "ys" = "yG",
+  "nos-m" = "eZC", "nos-p" = "eBC", "nys-m" = "yZC", "nys-p" = "yBC",
+  "oa-m" = "MeG", "oa-p" = "FeG", "ya-m" = "MyG", "ya-p" = "FyG",
+  "coa-mm" = "MeZC", "coa-mp" = "MeBC", "coa-pm" = "FeZC", "coa-pp" = "FeBC",
+  "cya-mm" = "MyZC", "cya-mp" = "MyBC", "cya-pm" = "FyZC", "cya-pp" = "FyBC")
+
+# sex-neutral letter for each letter, and the sex of the sex-specific ones
+path_neutral <- c(M = "P", F = "P", P = "P", D = "C", S = "C", C = "C", Z = "G", B = "G", G = "G")
+path_sex <- c(M = "f", F = "m", D = "f", S = "m", Z = "f", B = "m")
+
+# "MeBC" -> c("M", "eB", "C"); NULL if x is not a well-formed path
+path_steps <- function(x) {
+  steps <- regmatches(x, gregexpr("[ey]?[MFPDSCZBG]", x))[[1]]
+  if (length(steps) == 0 || paste(steps, collapse = "") != x) return(NULL)
+  steps
+}
+
+# Find the lineage types that a requested path refers to.
+# P, C and G stand for either sex and a missing e/y for either birth order, so
+# "FG" is the father's older and younger siblings and "PP" all four grandparents.
+# A sex-specific last letter picks the sex of the kin: "MM" is the mother's
+# mother, i.e. the female kin of "gm-m".
+# Returns list(kin = lineage codes, sex = "f", "m" or NA), or NULL if nothing matches.
+match_path <- function(x) {
+  want <- path_steps(x)
+  if (is.null(want)) return(NULL)
+  n <- length(want)
+  letter <- function(s) substring(s, nchar(s))
+  birth_order <- function(s) substring(s, 1, nchar(s) - 1)
+  want_letter <- letter(want)
+  want_letter[n] <- path_neutral[[want_letter[n]]]
+  hit <- vapply(lineage_paths, function(p) {
+    have <- path_steps(p)
+    if (length(have) != n) return(FALSE)
+    have_letter <- letter(have)
+    letter_ok <- want_letter == have_letter |
+      (want_letter %in% c("P", "C", "G") & unname(path_neutral[have_letter]) == want_letter)
+    order_ok <- birth_order(want) == "" | birth_order(want) == birth_order(have)
+    all(letter_ok & order_ok)
+  }, logical(1))
+  if (!any(hit)) return(NULL)
+  last <- letter(want[n])
+  list(kin = names(lineage_paths)[hit],
+       sex = if (last %in% names(path_sex)) path_sex[[last]] else NA_character_)
+}
+
+# DemoKin-style code ("gm", "coa-mp", "c-m", "a-p") -> list(kin, sex = NA), or NULL
+match_demokin_code <- function(x) {
+  if (startsWith(x, "-") || endsWith(x, "-")) return(NULL)
+  parts <- strsplit(x, "-", fixed = TRUE)[[1]]
+  if (length(parts) == 0 || length(parts) > 2) return(NULL)
+  b <- parts[1]
+  lineage <- if (length(parts) == 2) parts[2] else ""
+  if (!b %in% c(demokin_base_names, names(demokin_groups)) || !grepl("^[mp]*$", lineage)) return(NULL)
+  base_set <- if (b %in% names(demokin_groups)) demokin_groups[[b]] else b
+  k <- lineage_kin_names[lineage_base[lineage_kin_names] %in% base_set &
+                           startsWith(lineage_prefix[lineage_kin_names], lineage)]
+  if (length(k) == 0) return(NULL)
+  list(kin = unname(lineage_codes[k]), sex = NA_character_)
+}
+
+#' Expand the kin requested in `output_kin` and `output_kin_anthro`
 #'
-#' @description Internal. Each requested code is split at the hyphen into a
-#'   base and a lineage string (letters `m`/`p`). The base is a DemoKin two-sex
-#'   code (`d`, `gd`, `ggd`, `m`, `gm`, `ggm`, `os`, `ys`, `nos`, `nys`, `oa`,
-#'   `ya`, `coa`, `cya`) or a DemoKin group (`s`, `n`, `a`, `c`). The lineage
-#'   codes of that base whose lineage letters start with the requested letters
-#'   are returned under the requested label; an exact lineage code (`gm-m`)
-#'   returns itself.
-#' @param output_kin character vector of requested codes, or `NULL` for all 32.
-#' @return A data frame with columns `label` (as requested) and `kin` (lineage
-#'   code, user-facing form), one row per lineage code and label.
+#' @description Internal. A code in `output_kin` is split at the hyphen into
+#'   a base and a lineage string (letters `m`/`p`). The base is a DemoKin
+#'   two-sex code (`d`, `gd`, `ggd`, `m`, `gm`, `ggm`, `os`, `ys`, `nos`,
+#'   `nys`, `oa`, `ya`, `coa`, `cya`) or a DemoKin group (`s`, `n`, `a`, `c`),
+#'   and the lineage codes of that base whose lineage letters start with the
+#'   requested letters are returned. A code in `output_kin_anthro` is a
+#'   kinship path, matched by `match_path()`. Only one of the two may be given.
+#' @param output_kin,output_kin_anthro character vectors, or `NULL`. Both
+#'   `NULL` means all 32 lineage types.
+#' @return A data frame with columns `label` (as requested), `kin` (lineage
+#'   code) and `sex` (`"f"` or `"m"` when a path fixes the sex of the kin,
+#'   otherwise `NA`), one row per lineage code and label.
 #' @keywords internal
 #' @noRd
-expand_lineage_kin <- function(output_kin = NULL) {
-  if (is.null(output_kin)) {
-    return(data.frame(label = unname(lineage_codes), kin = unname(lineage_codes), stringsAsFactors = FALSE))
+expand_lineage_kin <- function(output_kin = NULL, output_kin_anthro = NULL) {
+  if (!is.null(output_kin) && !is.null(output_kin_anthro))
+    stop("Use either output_kin or output_kin_anthro, not both.", call. = FALSE)
+  if (is.null(output_kin) && is.null(output_kin_anthro)) {
+    return(data.frame(label = unname(lineage_codes), kin = unname(lineage_codes),
+                      sex = NA_character_, stringsAsFactors = FALSE))
   }
-  output_kin <- unique(tolower(trimws(as.character(output_kin))))
-  bases <- c(demokin_base_names, names(demokin_groups))
-  out <- lapply(output_kin, function(x) {
-    parts <- strsplit(x, "-", fixed = TRUE)[[1]]
-    b <- parts[1]
-    pre <- if (length(parts) >= 2) parts[2] else ""
-    if (length(parts) <= 2 && b %in% bases && grepl("^[mp]*$", pre)) {
-      base_set <- if (b %in% names(demokin_groups)) demokin_groups[[b]] else b
-      k <- lineage_kin_names[lineage_base[lineage_kin_names] %in% base_set &
-                               startsWith(lineage_prefix[lineage_kin_names], pre)]
-      if (length(k)) return(data.frame(label = x, kin = unname(lineage_codes[k]), stringsAsFactors = FALSE))
+  anthro <- !is.null(output_kin_anthro)
+  arg <- if (anthro) "output_kin_anthro" else "output_kin"
+  x <- if (anthro) output_kin_anthro else output_kin
+  if (length(x) == 0 || all(is.na(x))) stop(arg, " contains missing or empty codes.", call. = FALSE)
+  if (!is.character(x) && !is.factor(x)) stop(arg, " must be a character vector.", call. = FALSE)
+  x <- trimws(as.character(x), whitespace = "[\\h\\v]")
+  if (anyNA(x) || any(x == "")) stop(arg, " contains missing or empty codes.", call. = FALSE)
+  if (!anthro) x <- tolower(x)
+
+  out <- lapply(unique(x), function(code) {
+    hit <- if (anthro) match_path(code) else match_demokin_code(code)
+    if (!is.null(hit)) return(data.frame(label = code, kin = hit$kin, sex = hit$sex, stringsAsFactors = FALSE))
+    if (anthro) {
+      hint <- if (!grepl("[A-Z]", code)) " Lower-case codes such as 'gm-m' go in output_kin." else ""
+      stop("Unknown kinship path in output_kin_anthro: '", code, "'. Paths are written in capitals, ",
+           "with e/y for older/younger siblings ('MP', 'FeBC', 'MM'); see the column anthro of ",
+           "demokin_lineage_codes.", hint, call. = FALSE)
     }
-    stop("Unknown kin code in output_kin: '", x, "'. See demokin_lineage_codes.", call. = FALSE)
+    hint <- if (any(grepl("[A-Z]", output_kin))) " Kinship paths such as 'MBC' go in output_kin_anthro." else ""
+    stop("Unknown kin code in output_kin: '", code, "'. See demokin_lineage_codes.", hint, call. = FALSE)
   })
   do.call(rbind, out)
 }
@@ -105,7 +189,7 @@ internal_kin_names <- function(output_kin) {
   unname(lineage_internal[output_kin])
 }
 
-# ---- rates and projection operators ------------------------------------------------------------
+# Rates and projection operators
 
 # Rates of one year packed with the derived quantities the operators need.
 lineage_rates <- function(pf, pm, ff, fm, birth_female) {
@@ -169,6 +253,13 @@ init_kin <- function(K, pi_, A) {
 # Stable age distributions of mothers (pif) and fathers (pim) at birth, from the
 # dominant eigenvector of A = bdiag(Uf, Um) + Ft_star[1:2A, 1:2A] (as DemoKin).
 stable_pi_2sex <- function(r) {
+  dec <- eigen(stable_pi_2sex_matrix(r))
+  w <- as.double(dec$vectors[, 1]) / sum(as.double(dec$vectors[, 1]))
+  pi_from_w(w, r)
+}
+
+# Projection matrix A = bdiag(Uf, Um) + Ft_star[1:2A, 1:2A] of one year (dense).
+stable_pi_2sex_matrix <- function(r) {
   A <- r$A
   AA <- matrix(0, 2 * A, 2 * A)
   AA[cbind(2:A, 1:(A - 1))] <- r$pf[-A]
@@ -177,16 +268,15 @@ stable_pi_2sex <- function(r) {
   AA[2 * A, 2 * A] <- r$pm[A]
   AA[1, 1:A] <- AA[1, 1:A] + r$bf * r$ff
   AA[A + 1, 1:A] <- AA[A + 1, 1:A] + (1 - r$bf) * r$ff
-  dec <- eigen(AA)
-  w <- as.double(dec$vectors[, 1]) / sum(as.double(dec$vectors[, 1]))
-  pi_from_w(w, r, AA)
+  AA
 }
 
-pi_from_w <- function(w, r, AA = NULL) {
+# Age distributions of mothers and fathers at birth, given the population vector w.
+pi_from_w <- function(w, r) {
   A <- r$A
   wf <- w[1:A]
   wm <- w[(A + 1):(2 * A)]
-  list(pif = wf * r$ff / sum(wf * r$ff), pim = wm * r$fm / sum(wm * r$fm), w = w, A_mat = AA)
+  list(pif = wf * r$ff / sum(wf * r$ff), pim = wm * r$fm / sum(wm * r$fm), w = w)
 }
 
 #' Dense projection matrices of the two-sex model
@@ -195,9 +285,8 @@ pi_from_w <- function(w, r, AA = NULL) {
 #'   exactly as `DemoKin` does: `Ut` (survival to the next age and transition
 #'   to the dead states), `Ft` (fertility of female and male kin) and
 #'   `Ft_star` (fertility of female kin only, used for siblings and for the
-#'   parents' siblings). `DemoKinLineage` does not multiply by these matrices
-#'   (it uses their structure, see the internal `U_times()` and `F_times()`),
-#'   but they define the model and are used in the tests.
+#'   parents' siblings). The model functions do not build these matrices; they
+#'   compute the products with them directly from the rates.
 #' @param pf,pm numeric vectors of female and male survival probabilities by age.
 #' @param ff,fm numeric vectors of female and male age-specific fertility rates.
 #' @param birth_female numeric. Proportion of births that are female.
@@ -233,7 +322,7 @@ build_matrices_2sex <- function(pf, pm, ff, fm, birth_female = 1 / 2.04) {
   list(Ut = Ut, Ft = Ft, Ft_star = Ft_star, Gt = Gt, A = A)
 }
 
-# ---- output builders -------------------------------------------------------------------------
+# Output builders
 
 # Long table of one year's (or the stable model's) kin matrices.
 # kin_list: named list of 4A x A matrices restricted to the Focal ages `ages_sel`
@@ -274,7 +363,8 @@ kin_mats_to_df <- function(kin_list, dead_list, age, ages_sel, year = NA_integer
 #'   For periods, the following year is added because the deaths of year `y`
 #'   are read from the projection to `y + step`.
 #' @param output_cohort,output_period integer vectors (or `NULL`).
-#' @param age integer vector of ages. @param years_data integer vector of years.
+#' @param age integer vector of ages.
+#' @param years_data integer vector of years.
 #' @return data.frame with columns `age` and `year`.
 #' @keywords internal
 #' @noRd
@@ -320,14 +410,17 @@ kin_summary_lineage <- function(kin_full, group_vars) {
   dplyr::as_tibble(out)
 }
 
-# sum lineage components under the labels requested in output_kin
+# Sum lineage components under the labels requested in output_kin, keeping
+# only the kin of one sex when the request fixes it (paths such as "MM").
 regroup_lineage <- function(kin_full, map) {
-  living <- dead <- kin <- NULL
+  living <- dead <- kin <- sex_kin <- NULL
   kf <- data.table::as.data.table(kin_full)
   keys <- c("year", "cohort", "age_focal", "sex_kin", "kin", "age_kin")
   out <- lapply(unique(map$label), function(lab) {
     comp <- map$kin[map$label == lab]
+    sex <- map$sex[map$label == lab][1]
     x <- kf[kin %in% comp]
+    if (!is.na(sex)) x <- x[sex_kin == sex]
     if (length(comp) == 1 && comp == lab) return(x)
     x[, kin := lab]
     x[, list(living = sum(living), dead = sum(dead)), by = keys]

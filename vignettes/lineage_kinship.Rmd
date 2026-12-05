@@ -5,14 +5,10 @@ output:
     toc: true
     toc_float:
       collapsed: false
-      smooth_scroll: true
     theme: readable
     highlight: pygments
     number_sections: true
-    code_folding: show
-    df_print: paged
-    fig_caption: true
-bibliography: references.bib
+    df_print: kable
 vignette: >
   %\VignetteIndexEntry{Kinship by maternal and paternal lineage}
   %\VignetteEngine{knitr::rmarkdown}
@@ -20,188 +16,238 @@ vignette: >
 ---
 
 ```{r setup, include = FALSE}
-knitr::opts_chunk$set(echo = TRUE,
-                      message = FALSE,
-                      warning = FALSE,
-                      fig.align = "center",
-                      fig.width = 8,
-                      fig.height = 5,
-                      dpi = 96)
-options(scipen = 999999)
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.align = "center", fig.width = 8, fig.height = 4.5, dpi = 96)
 ```
 
-<style>
-.learning-objectives {
-  background-color: #e0f7fa;
-  border-left: 5px solid #00acc1;
-  padding: 15px;
-  margin-bottom: 20px;
-  border-radius: 3px;
-}
-</style>
+This vignette runs the model for women in Pakistan in 2000 and reproduces the example of the paper that describes the method.
 
-<div class="learning-objectives">
-<strong>Learning objectives</strong>: In this vignette you will learn how `DemoKinLineage` splits every kin type of DemoKin's two-sex time-varying model by the sex of the relatives that connect Focal to the kin, how the lineage codes are built, how to run the model for a period and for a cohort, how to draw the whole kin network as a kinship diagram, and how to read maternal and paternal grandparents, great-grandparents, aunts and uncles. Every function and argument is documented in the help pages of the package (`help(package = "DemoKinLineage")`).
-</div>
-
-# Introduction
-
-Matrix kinship models [@caswell_formal_2019; @caswell_formal_2022] give the expected number and age distribution of the relatives of an average person ("Focal") from age-specific rates of fertility and mortality. The two-sex model of Caswell [-@caswell_formal_2022], implemented in `DemoKin::kin2sex()`, distinguishes the sex of the kin (the mother from the father, the sisters from the brothers), but not the sex of the relatives that connect Focal to the kin: the two grandmothers are reported together, and so are the four kinds of aunt and the eight kinds of first cousin.
-
-`DemoKinLineage` keeps every kin type of the two-sex model apart by the sex of each relative on the path between Focal and the kin. Maternal and paternal grandparents, the mother's and the father's siblings, cousins through each of them, nieces and nephews through sisters and brothers, and grandchildren through daughters and sons are all separate kin types. The model is the time-varying two-sex model of Caswell and Song [-@caswell_formal_2021] and Caswell [-@caswell_formal_2022]; only the bookkeeping changes, and the sum over the lineage types of a kin reproduces the DemoKin count.
-
-The package has one main function, `kin2sex_lineage()`, with the arguments and the output of `DemoKin::kin2sex()`. The only difference the user sees is the `kin` column of the output, which holds 32 lineage codes instead of DemoKin's 14 two-sex codes. The other exported functions (the stable and time-varying engines, the one-year projection step, the projection matrices, a labelling helper and a kinship diagram) are documented in their help pages.
+The main function is `kin2sex_lineage()`. It takes the same arguments and returns the same output as `DemoKin::kin2sex()`, but each kin type is split by the sex of the relatives between Focal and the kin. The other functions used here are `rename_kin()`, which adds labels, and `plot_diagram()`, which draws a kinship diagram. The table `demokin_lineage_codes` lists the kin codes. Everything is documented in the help pages.
 
 ```{r libraries}
 library(DemoKinLineage)
 library(dplyr)
+library(tidyr)
 library(ggplot2)
-library(knitr)
 ```
 
-# The lineage codes
+# Kin codes
 
-A lineage code is the DemoKin two-sex code followed by a hyphen and one letter per intermediate relative between Focal and the kin, read from Focal outwards: `m` when the link passes through a female relative (a maternal link), `p` when it passes through a male relative (a paternal link). Kin types with no intermediate relative, children (`d`), parents (`m`) and older and younger siblings (`os`, `ys`), keep the plain DemoKin code. The sex of the kin themselves is not part of the code; it is given, as in DemoKin, by the column `sex_kin` (`f` or `m`).
-
-For example:
-
-- `gm` are the grandparents in DemoKin. `gm-m` are the mother's parents and `gm-p` the father's parents. `gm-p` with `sex_kin == "f"` is the paternal grandmother.
-- `ggm` are the great-grandparents. `ggm-mp` are the parents of the mother's father: the first letter is the mother, the second her father.
-- `oa` are the parents' older siblings. `oa-m` are the mother's older siblings; with `sex_kin == "m"` they are the mother's older brothers.
-- `coa` are the children of the parents' older siblings. `coa-mp` are the children of the mother's older brothers; with `sex_kin == "f"` they are the mother's older brothers' daughters.
-- `gd` are the grandchildren. `gd-m` are the children of Focal's daughters and `gd-p` the children of Focal's sons.
-
-The 32 lineage codes, with the DemoKin code they belong to, the path and a label, are in the data set `demokin_lineage_codes`:
+The output has 32 kin types. Each has two codes: a lineage code, which is the DemoKin code followed by one letter, `m` or `p`, for each relative between Focal and the kin (`gm-m`, `coa-mp`), and a kinship path in the notation of anthropologists (`MP`, `MeBC`). Lineage codes go in the argument `output_kin`, paths in `output_kin_anthro`.
 
 ```{r codes}
 demokin_lineage_codes %>%
   filter(level == "lineage") %>%
-  select(kin, DemoKin, lineage, path, Labels_2sex) %>%
-  kable(col.names = c("Lineage code", "DemoKin code", "Lineage letters", "Path from Focal", "Label"))
+  select(kin, anthro, DemoKin, Labels_2sex)
 ```
 
-The data set also lists, with `level == "aggregate"`, the codes that `output_kin` accepts in addition to the 32 lineage codes: the DemoKin codes themselves (`gm`, `coa`, ...), DemoKin's groups (`s` for siblings, `n` for nieces and nephews, `a` for aunts and uncles, `c` for cousins) and partial lineage codes (`ggm-m` for the great-grandparents through the mother, `c-m` for all maternal cousins). These are sums of lineage types; the rule is given in `?kin2sex_lineage`.
+# Rates
 
-# Data
+The package contains rates for Pakistan from 1950 to 2023 (UN World Population Prospects 2024): survival (`pak_pf`, `pak_pm`), fertility (`pak_ff`, `pak_fm`) and population (`pak_nf`, `pak_nm`), with ages 0 to 100 in rows and years in columns. `pak_fm` is the female fertility schedule shifted six years towards older ages. As in the paper, we multiply it in each year by the constant that makes births to fathers equal to births to mothers.
 
-The package ships rates for Pakistan from 1950 to 2023, taken from the UN World Population Prospects 2024 [@un_wpp_2024], medium variant:
+```{r rates}
+balance <- colSums(pak_nf * pak_ff) / colSums(pak_nm * pak_fm)
+fm <- sweep(pak_fm, 2, balance, "*")
+bf <- 1 / 2.04  # proportion of births that are female
 
-| Data set | Content | Dimensions |
-|---|---|---|
-| `pak_pf`, `pak_pm` | female and male probabilities of surviving from age x to x + 1 (the last age class is open) | 101 ages x 74 years |
-| `pak_ff` | female age-specific fertility rates (births of both sexes per woman, ages 15 to 49) | 101 ages x 74 years |
-| `pak_fm` | male age-specific fertility rates (illustrative, see below) | 101 ages x 74 years |
-| `pak_nf`, `pak_nm` | female and male population on 1 January, in persons | 101 ages x 74 years |
-| `demokin_lineage_codes` | the lineage codes, the aggregated codes and their labels | 64 rows x 8 columns |
-
-WPP publishes no male fertility rates; `pak_fm` is the female schedule shifted six years towards older ages, so that the male total fertility rate equals the female one. The male rates are illustrative only. All the rate and population matrices have ages 0 to 100 in rows (row names `"0"` to `"100"`) and the years 1950 to 2023 in columns (column names `"1950"` to `"2023"`), the layout that `kin2sex_lineage()` expects. The data are built by the script `data-raw/pak_wpp2024.R` of the package repository.
-
-```{r data}
-sapply(list(pak_pf = pak_pf, pak_pm = pak_pm, pak_ff = pak_ff, pak_fm = pak_fm,
-            pak_nf = pak_nf, pak_nm = pak_nm), dim)
-range(as.integer(colnames(pak_pf)))
-pak_ff[16:21, c("1950", "2000", "2023")]
-dim(demokin_lineage_codes)
-names(demokin_lineage_codes)
+age_mid <- 0:100 + 0.5
+yrs <- c("1950", "1975", "2000", "2023")
+data.frame(
+  year = yrs,
+  tfr_women = colSums(pak_ff[, yrs]),
+  tfr_men = colSums(fm[, yrs]),
+  mean_age_mothers = colSums(pak_nf[, yrs] * pak_ff[, yrs] * age_mid) / colSums(pak_nf[, yrs] * pak_ff[, yrs]),
+  mean_age_fathers = colSums(pak_nm[, yrs] * fm[, yrs] * age_mid) / colSums(pak_nm[, yrs] * fm[, yrs]),
+  survival_60_women = apply(pak_pf[1:60, yrs], 2, prod),
+  survival_60_men = apply(pak_pm[1:60, yrs], 2, prod),
+  row.names = NULL
+)
 ```
 
 # Running the model
 
-`kin2sex_lineage()` takes the four rate matrices and, optionally, the population matrices, which it uses to weight the fertility rates into the age distributions of mothers and fathers at birth (`pif` and `pim`). The population is assumed stable before 1950. The proportion of births that are female is `birth_female`, a single value or one value per year; the DemoKin default of 1/2.04 is used here.
-
-We run the model twice: for the calendar year 2000 (all Focal ages, `output_period`) and for the 1970 birth cohort (ages 0 to 53, `output_cohort`). The full model over 74 years takes a few seconds. These two runs are reused throughout the vignette.
+The time-varying model for the year 2000 and a female Focal is run three times: with all 32 kin types, with kin grouped by the sex of the first relative (lineage codes in `output_kin`), and with grandparents, aunts and uncles and cousins written as paths (`output_kin_anthro`). Only one of `output_kin` and `output_kin_anthro` can be given in a call. A path ending in a sex-specific letter (`MM`, `MZS`) returns only kin of that sex.
 
 ```{r run}
-lin_2000 <- kin2sex_lineage(
-  pf = pak_pf, pm = pak_pm, ff = pak_ff, fm = pak_fm,
-  nf = pak_nf, nm = pak_nm,
-  sex_focal = "f",
-  output_period = 2000)
+all_kin <- kin2sex_lineage(pak_pf, pak_pm, pak_ff, fm, nf = pak_nf, nm = pak_nm,
+                           birth_female = bf, output_period = 2000)
 
-lin_1970 <- kin2sex_lineage(
-  pf = pak_pf, pm = pak_pm, ff = pak_ff, fm = pak_fm,
-  nf = pak_nf, nm = pak_nm,
-  sex_focal = "f",
-  output_cohort = 1970)
+first_link <- c("gm-m", "gm-p", "ggm-m", "ggm-p", "a-m", "a-p", "c-m", "c-p",
+                "n-m", "n-p", "gd-m", "gd-p", "ggd-m", "ggd-p")
+paths <- c("MM", "MF", "FM", "FF",            # the four grandparents
+           "MZ", "MB", "FZ", "FB",            # aunts and uncles
+           "MZC", "MBC", "FZC", "FBC",        # cousins
+           "MZS", "MBS", "FZS", "FBS")        # male cousins
+by_first <- kin2sex_lineage(pak_pf, pak_pm, pak_ff, fm, nf = pak_nf, nm = pak_nm,
+                            birth_female = bf, output_period = 2000, output_kin = first_link)
+sel <- kin2sex_lineage(pak_pf, pak_pm, pak_ff, fm, nf = pak_nf, nm = pak_nm,
+                       birth_female = bf, output_period = 2000, output_kin_anthro = paths)
+head(sel$kin_summary)
 ```
 
-The output is the DemoKin output: `kin_full` has one row per year, Focal age, kin type, sex of kin and age of kin, with the expected number of kin alive at the start of the year (`living`) and the expected number dying during the year (`dead`); `kin_summary` aggregates it over the age of the kin. Every column is described in `?kin2sex_lineage`.
+# Results of the paper
 
-```{r output}
-head(lin_2000$kin_full)
-lin_2000$kin_summary %>%
-  filter(age_focal == 30, kin %in% c("gm-m", "gm-p"))
-```
-
-A woman aged 30 in 2000 had, on average, more living maternal than paternal grandparents, and more grandmothers than grandfathers. The next sections show the whole network and then the grandparents and the aunts and uncles by lineage.
-
-## The whole network at a glance
-
-`plot_diagram()` draws the expected numbers of living kin of one Focal as an anthropological kinship diagram: circles are female kin, triangles are male kin, Focal is the filled symbol, the mother's side is on the left of Focal and the father's side on the right, and each of the 32 lineage types has its own position, with the expected number under each symbol and the lineage code under each pair. Generations run from the great-grandparents (top) to the great-grandchildren (bottom), and the lines follow the lineage letters: the cousins `coa-mp` hang from the triangle (the uncle) of `oa-m`, the grandchildren `gd-p` from the triangle (the sons) of `d`.
-
-Its first argument, `kin_total`, is a data frame with the columns `kin`, `sex_kin` and `count`, one row for each of the 32 lineage codes and each sex of the kin: typically `kin_summary` filtered to one Focal age (and one year or cohort), with `count_living` renamed to `count`. The other arguments are:
-
-- `rounding`: the number of decimals shown for the counts (default 2);
-- `title`: a title drawn above the diagram (default `NULL`, no title);
-- `cex`: a scaling factor for the symbols and the text (default 1, tuned for a device of 10 by 8 inches, the size used here);
-- `sex_focal`: `"f"` (default) draws Focal as a filled circle, `"m"` as a filled triangle; only the symbol changes, because the sex of Focal is not part of `kin_total`;
-- `...`: further graphical parameters passed to `par()` for the duration of the plot, for example `family = "serif"` or `bg = "white"`.
-
-The symbols are drawn in inches, so they keep their shape whatever the aspect ratio of the device. The function returns the layout of the diagram invisibly: a data frame with one row per symbol and the columns `kin`, `sex_kin`, `x`, `y` and `count`, which can be used to annotate the plot.
+## Kinship network of women aged 30
 
 ```{r diagram, fig.width = 10, fig.height = 8}
-layout_30 <- lin_2000$kin_summary %>%
+all_kin$kin_summary %>%
   filter(age_focal == 30) %>%
   select(kin, sex_kin, count = count_living) %>%
-  plot_diagram(rounding = 2,
-               title = "Expected living kin of a woman aged 30, Pakistan 2000",
-               cex = 1,
-               sex_focal = "f")
+  plot_diagram(title = "Expected living kin of women aged 30, Pakistan 2000")
 ```
 
-# Grandparents and great-grandparents
+## Kin by the sex of the first relative
 
-The grandparents through the mother (`gm-m`) and through the father (`gm-p`) are followed separately, and so are the four pairs of great-grandparents: the mother's mother's parents (`ggm-mm`), the mother's father's parents (`ggm-mp`), the father's mother's parents (`ggm-pm`) and the father's father's parents (`ggm-pp`). Here we sum over the sex of the kin.
-
-```{r grandparents, fig.height = 4}
-lin_2000$kin_summary %>%
-  filter(kin %in% c("gm-m", "gm-p", "ggm-mm", "ggm-mp", "ggm-pm", "ggm-pp")) %>%
+```{r first-link, fig.height = 5}
+by_first$kin_summary %>%
   group_by(age_focal, kin) %>%
   summarise(count = sum(count_living), .groups = "drop") %>%
-  mutate(generation = ifelse(startsWith(kin, "gm-"), "Grandparents", "Great-grandparents")) %>%
-  rename_kin(sex = "2sex") %>%
-  ggplot(aes(age_focal, count, colour = kin_label)) +
+  separate(kin, c("type", "first"), sep = "-") %>%
+  mutate(type = factor(type, c("gm", "ggm", "a", "c", "n", "gd", "ggd"),
+                       c("Grandparents", "Great-grandparents", "Aunts and uncles", "Cousins",
+                         "Nieces and nephews", "Grandchildren", "Great-grandchildren")),
+         first = ifelse(first == "m", "Woman (mother, sister, daughter)", "Man (father, brother, son)")) %>%
+  ggplot(aes(age_focal, count, colour = first, linetype = first)) +
   geom_line() +
-  facet_wrap(~generation, scales = "free_y") +
+  facet_wrap(~type, scales = "free_y", ncol = 4) +
   theme_bw() +
   theme(legend.position = "bottom") +
-  labs(title = "Living grandparents and great-grandparents by lineage",
-       subtitle = "Women in Pakistan, 2000, by age",
-       x = "Age of Focal", y = "Expected number of living kin", colour = NULL)
+  labs(x = "Age of Focal in 2000", y = "Expected number of living kin",
+       colour = "First relative", linetype = "First relative")
 ```
 
-**Interpretation**: at every age, maternal grandparents outnumber paternal grandparents. Fathers are older than mothers at the birth of a child (six years older in these rates), so a paternal grandparent is older than a maternal one at Focal's birth and dies sooner. The gap widens along the paternal line: the father's father's parents are the oldest of the four pairs of great-grandparents and the least likely to be alive.
+## The four grandparents
 
-# Aunts and uncles
+Probability that each grandparent is alive, and mean age of those alive, for women aged 0, 15 and 30.
 
-The parents' siblings are split by the side (lineage letter `m` for the mother's siblings, `p` for the father's) and by whether they are older (`oa`) or younger (`ya`) than the parent. The sex of the kin gives aunts (`f`) and uncles (`m`).
+```{r grandparents}
+sel$kin_summary %>%
+  filter(kin %in% c("MM", "MF", "FM", "FF"), age_focal %in% c(0, 15, 30)) %>%
+  arrange(factor(kin, c("MM", "MF", "FM", "FF"))) %>%
+  rename_kin() %>%
+  select(kin_label, age_focal, count_living, mean_age) %>%
+  pivot_wider(names_from = age_focal, values_from = c(count_living, mean_age))
+```
 
-```{r aunts, fig.height = 4}
-lin_1970$kin_summary %>%
-  filter(kin %in% c("oa-m", "ya-m", "oa-p", "ya-p")) %>%
-  mutate(side = ifelse(endsWith(kin, "-m"), "Mother's side", "Father's side"),
-         order = ifelse(startsWith(kin, "oa"), "Older than parent", "Younger than parent"),
-         sex_kin = ifelse(sex_kin == "f", "Aunts", "Uncles")) %>%
-  ggplot(aes(age_focal, count_living, colour = side, linetype = order)) +
+```{r grandparents-plot, fig.height = 3.8}
+sel$kin_summary %>%
+  filter(kin %in% c("MM", "MF", "FM", "FF"), age_focal <= 60) %>%
+  rename_kin() %>%
+  transmute(age_focal, kin_label,
+            `Probability alive` = count_living,
+            `Mean age if alive` = ifelse(age_focal <= 45, mean_age, NA),
+            `Probability of dying within a year` = count_dead) %>%
+  pivot_longer(-c(age_focal, kin_label)) %>%
+  ggplot(aes(age_focal, value, colour = kin_label)) +
   geom_line() +
-  facet_wrap(~sex_kin) +
+  facet_wrap(~name, scales = "free_y") +
   theme_bw() +
   theme(legend.position = "bottom") +
-  labs(title = "Living aunts and uncles by side",
-       subtitle = "Women born in Pakistan in 1970, by age",
-       x = "Age of Focal", y = "Expected number of living kin", colour = NULL, linetype = NULL)
+  labs(x = "Age of Focal in 2000", y = NULL, colour = NULL)
 ```
 
-**Interpretation**: some of the parents' younger siblings are born after Focal, so their number is nearly flat during Focal's childhood, while the parents' older siblings can only decline. The mother's siblings outnumber the father's siblings at every age for the same reason as above: the father, being older, was born to an older mother, and more of his siblings have died. At young ages of Focal there are more uncles than aunts, from the sex ratio at birth; at older ages the higher mortality of men reverses the order.
+## Four kinds of aunts and uncles and of cousins
 
-# References {-}
+```{r four-kinds, fig.height = 4.2}
+sel$kin_summary %>%
+  filter(kin %in% c("MZ", "MB", "FZ", "FB", "MZC", "MBC", "FZC", "FBC")) %>%
+  group_by(age_focal, kin) %>%
+  summarise(count = sum(count_living), .groups = "drop") %>%
+  mutate(panel = ifelse(nchar(kin) == 2, "Aunts and uncles", "Cousins (their children)"),
+         parent = recode(substr(kin, 1, 2), MZ = "Mother's sisters", MB = "Mother's brothers",
+                         FZ = "Father's sisters", FB = "Father's brothers")) %>%
+  ggplot(aes(age_focal, count, colour = parent, linetype = parent)) +
+  geom_line() +
+  facet_wrap(~panel, scales = "free_y") +
+  theme_bw() +
+  theme(legend.position = "bottom") +
+  labs(x = "Age of Focal in 2000", y = "Expected number of living kin",
+       colour = "Aunt or uncle", linetype = "Aunt or uncle")
+```
+
+Numbers at ages 0, 30 and 60, and the cross (`MBC`, `FZC`) and parallel (`MZC`, `FBC`) cousins:
+
+```{r four-kinds-table}
+cousins <- sel$kin_summary %>%
+  filter(kin %in% c("MZC", "MBC", "FZC", "FBC")) %>%
+  group_by(age_focal, kin) %>%
+  summarise(count = sum(count_living), .groups = "drop") %>%
+  pivot_wider(names_from = kin, values_from = count) %>%
+  mutate(parallel = MZC + FBC, cross = MBC + FZC)
+filter(cousins, age_focal %in% c(0, 30, 60))
+```
+
+## Ages of the male cousins of women aged 20
+
+```{r cousin-ages, fig.width = 6.5, fig.height = 4.2}
+male_cousins <- sel$kin_full %>%
+  filter(kin %in% c("MZS", "MBS", "FZS", "FBS"), age_focal == 20) %>%
+  group_by(kin, age_kin) %>%
+  summarise(count = sum(living), .groups = "drop")
+
+male_cousins %>%
+  group_by(kin) %>%
+  summarise(total = sum(count),
+            mean_age = sum(count * age_kin) / sum(count),
+            aged_20_29 = sum(count[age_kin >= 20 & age_kin <= 29])) %>%
+  mutate(share_of_20_29 = aged_20_29 / sum(aged_20_29))
+
+male_cousins %>%
+  filter(age_kin <= 70) %>%
+  rename_kin() %>%
+  ggplot(aes(age_kin, count, colour = kin_label)) +
+  geom_vline(xintercept = 20, colour = "grey70") +
+  geom_line() +
+  theme_bw() +
+  theme(legend.position = "bottom") +
+  guides(colour = guide_legend(ncol = 2)) +
+  labs(x = "Age of cousin", y = "Male cousins per single year of age", colour = NULL)
+```
+
+## The gap between the ages of fathers and mothers
+
+The time-invariant model with the rates of 2000. The male schedule is the female schedule shifted by 0, 3, 6 or 10 years and scaled so that births to fathers equal births to mothers in the stable population. The figure shows, for each type of kin, the share whose first relative is a woman.
+
+```{r gap, fig.height = 5}
+pf <- pak_pf[, "2000"]; pm <- pak_pm[, "2000"]; ff <- pak_ff[, "2000"]
+ages <- 0:100
+lf <- c(1, cumprod(pf[-101]))
+lm <- c(1, cumprod(pm[-101]))
+lambda <- uniroot(function(r) sum(r^-(ages + 1) * lf * ff * bf) - 1, c(0.9, 1.2), tol = 1e-12)$root
+wf <- bf * lf * lambda^-ages        # stable female population
+wm <- (1 - bf) * lm * lambda^-ages  # stable male population
+
+gap_run <- function(gap) {
+  fm_gap <- c(rep(0, gap), ff[1:(101 - gap)])
+  fm_gap <- fm_gap * sum(wf * ff) / sum(wm * fm_gap)
+  k <- kin2sex_lineage(pf, pm, ff, fm_gap, time_invariant = TRUE, birth_female = bf,
+                       output_kin = first_link)
+  mutate(k$kin_summary, gap = gap)
+}
+
+bind_rows(lapply(c(0, 3, 6, 10), gap_run)) %>%
+  group_by(gap, age_focal, kin) %>%
+  summarise(count = sum(count_living), .groups = "drop") %>%
+  separate(kin, c("type", "first"), sep = "-") %>%
+  group_by(gap, age_focal, type) %>%
+  summarise(share_woman = count[first == "m"] / sum(count), total = sum(count), .groups = "drop") %>%
+  filter(total >= 0.05, age_focal <= 90) %>%
+  mutate(type = factor(type, c("gm", "ggm", "a", "c", "n", "gd", "ggd"),
+                       c("Grandparents", "Great-grandparents", "Aunts and uncles", "Cousins",
+                         "Nieces and nephews", "Grandchildren", "Great-grandchildren")),
+         gap = factor(gap, c(0, 3, 6, 10), c("no gap", "3 years", "6 years", "10 years"))) %>%
+  ggplot(aes(age_focal, share_woman, colour = gap, linetype = gap)) +
+  geom_hline(yintercept = 0.5, colour = "grey70") +
+  geom_line() +
+  facet_wrap(~type, ncol = 4) +
+  theme_bw() +
+  theme(legend.position = "bottom") +
+  labs(x = "Age of Focal", y = "Share of living kin whose first relative is a woman",
+       colour = "Gap", linetype = "Gap")
+```
+
+# Session information
+
+```{r session}
+sessionInfo()
+```

@@ -1,3 +1,15 @@
+# DemoKinLineage 0.2.0
+
+* New argument `output_kin_anthro` in `kin2sex_lineage()`: kin types written
+  as kinship paths in the notation of anthropologists (`"MP"`, `"FeBC"`).
+  `P`, `C` and `G` leave the sex of a relative open and a missing `e`/`y` the
+  birth order (`"FBC"`, `"PP"`); a sex-specific last letter keeps only kin of
+  that sex (`"MM"`, `"FBD"`). Give either `output_kin` or
+  `output_kin_anthro`, not both.
+* `demokin_lineage_codes` has a new column `anthro` with the path of every code.
+* `rename_kin()` labels kinship paths.
+* Clearer errors for missing, empty or non-character codes in `output_kin`.
+
 # DemoKinLineage 0.1.0
 
 * Initial version.

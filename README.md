@@ -21,6 +21,8 @@ sisters and brothers, and grandchildren through daughters and sons.
   parts of a kin type add up to the DemoKin count
 - Output for any combination of lineage types, DemoKin types or partial
   lineages (for example, all maternal cousins)
+- Kin types can also be requested as kinship paths in anthropological
+  notation, with `output_kin_anthro` (`"MBC"`, `"FeZC"`, `"MM"`)
 - Visualization of the whole kin network as a kinship diagram
 
 ## Installation

@@ -1,6 +1,6 @@
 Package: DemoKinLineage
 Title: Kinship Models by Maternal and Paternal Lineage
-Version: 0.1.0
+Version: 0.2.0
 Authors@R: c(
     person("Diego", "Alburez-Gutierrez", email = "alburezgutierrez@demogr.mpg.de", role = c("aut", "cre")))
 Description: Two-sex, time-varying matrix kinship models (Caswell 2022

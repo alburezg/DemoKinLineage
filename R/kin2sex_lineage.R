@@ -35,6 +35,19 @@
 #'   requested ones) and DemoKin's grouped aliases `"s"`, `"n"`, `"a"`, `"c"`,
 #'   also with lineage letters (`"a-p"` = the father's siblings).
 #'
+#'   **Kinship paths.** `output_kin_anthro` takes kin types written as the
+#'   paths used by anthropologists, read from Focal outwards: `M` mother, `F`
+#'   father, `D` daughter, `S` son, `Z` sister, `B` brother, `P` parent, `C`
+#'   child, `G` sibling, with `e` or `y` before a sibling for older or younger.
+#'   `"MP"` gives the same kin as `"gm-m"` and `"FeBC"` the same as `"coa-pp"`.
+#'   `P`, `C` and `G` leave the sex open and a missing `e`/`y` the birth order,
+#'   so `"FG"` returns the father's older and younger siblings together and
+#'   `"PP"` all grandparents. A sex-specific last letter keeps only kin of that
+#'   sex: `"MM"` is the mother's mother and `"FBD"` the daughters of the
+#'   father's brothers. The column `anthro` of [demokin_lineage_codes] lists
+#'   the path of every code. Give either `output_kin` or `output_kin_anthro`,
+#'   not both.
+#'
 #'   **Siblings.** All siblings are the children of Focal's mother, for a
 #'   Focal of either sex (younger siblings are recruited through the mother's
 #'   fertility, as in DemoKin; older siblings are the children a woman had
@@ -62,8 +75,12 @@
 #'   Optional.
 #' @param output_cohort integer. Birth cohorts to return (time-varying model).
 #' @param output_period integer. Calendar years to return (time-varying model).
-#' @param output_kin character. Kin types to return; `NULL` (default) returns
-#'   all 32 lineage types. See Details.
+#' @param output_kin character. Kin types to return, as lineage codes or
+#'   DemoKin codes. If both `output_kin` and `output_kin_anthro` are `NULL`
+#'   (default), all 32 lineage types are returned. See Details.
+#' @param output_kin_anthro character. Kin types to return, as kinship paths
+#'   (`"MP"`, `"FeBC"`, `"MM"`), instead of `output_kin`. Default `NULL`. See
+#'   Details.
 #' @param output_age_focal integer. Focal ages to keep in the output.
 #' @param output_year_last logical. Keep the year after the last input year
 #'   (living kin only; its deaths are unknown). Default `FALSE`, as in DemoKin.
@@ -95,6 +112,11 @@
 #'                      nf = pak_nf, nm = pak_nm,
 #'                      output_period = 2000, output_kin = c("gm-m", "gm-p"))
 #' head(k$kin_summary)
+#' # Kinship paths, with the sex of the kin in the code (mother's mother,
+#' # mother's father, father's mother, father's father), stable model for 2000
+#' kp <- kin2sex_lineage(pak_pf[, "2000"], pak_pm[, "2000"], pak_ff[, "2000"], pak_fm[, "2000"],
+#'                       time_invariant = TRUE, output_kin_anthro = c("MM", "MF", "FM", "FF"))
+#' head(kp$kin_summary)
 #' # All 32 lineage kin types for the 1980 birth cohort
 #' \donttest{
 #' k80 <- kin2sex_lineage(pak_pf, pak_pm, pak_ff, pak_fm,
@@ -110,11 +132,11 @@ kin2sex_lineage <- function(pf = NULL, pm = NULL, ff = NULL, fm = NULL,
                             nf = NULL, nm = NULL,
                             output_cohort = NULL, output_period = NULL, output_kin = NULL,
                             output_age_focal = NULL, output_year_last = FALSE,
-                            summary_kin = TRUE) {
+                            summary_kin = TRUE, output_kin_anthro = NULL) {
   year <- cohort <- age_focal <- sex_kin <- kin <- age_kin <- living <- dead <- NULL
   if (is.null(pf) || is.null(pm) || is.null(ff) || is.null(fm)) stop("pf, pm, ff and fm are required.")
   sex_focal <- match.arg(sex_focal, c("f", "m"))
-  map <- expand_lineage_kin(output_kin)
+  map <- expand_lineage_kin(output_kin, output_kin_anthro)
   kin_needed <- unique(map$kin)
 
   if (time_invariant) {
@@ -124,8 +146,8 @@ kin2sex_lineage <- function(pf = NULL, pm = NULL, ff = NULL, fm = NULL,
       pf <- pf[, 1]; pm <- pm[, 1]; ff <- ff[, 1]; fm <- fm[, 1]
       if (is.matrix(pif)) pif <- pif[, 1]
       if (is.matrix(pim)) pim <- pim[, 1]
-      if (!is.null(nf) && is.matrix(nf) && is.null(pif)) pif <- nf[, 1] * ff / sum(nf[, 1] * ff)
-      if (!is.null(nm) && is.matrix(nm) && is.null(pim)) pim <- nm[, 1] * fm / sum(nm[, 1] * fm)
+      if (is.matrix(nf) && is.null(pif)) pif <- nf[, 1] * ff / sum(nf[, 1] * ff)
+      if (is.matrix(nm) && is.null(pim)) pim <- nm[, 1] * fm / sum(nm[, 1] * fm)
     }
     kin_full <- kin_time_invariant_2sex_lineage(pf, pm, ff, fm, sex_focal = sex_focal,
                                                 birth_female = birth_female[1], pif = pif, pim = pim,
@@ -145,8 +167,8 @@ kin2sex_lineage <- function(pf = NULL, pm = NULL, ff = NULL, fm = NULL,
     message("Assuming stable population before ", min(years_data), ".")
   }
 
-  # sum lineage components under the requested labels
-  if (!identical(map$label, map$kin)) kin_full <- regroup_lineage(kin_full, map)
+  # sum lineage components under the requested labels; paths such as "MM" also fix the sex of the kin
+  if (!identical(map$label, map$kin) || any(!is.na(map$sex))) kin_full <- regroup_lineage(kin_full, map)
   data.table::setcolorder(kin_full, c("year", "cohort", "age_focal", "sex_kin", "kin", "age_kin", "living", "dead"))
   if (!is.null(output_age_focal)) kin_full <- kin_full[age_focal %in% output_age_focal]
   data.table::setorder(kin_full, year, kin, sex_kin, age_kin, age_focal, na.last = TRUE)

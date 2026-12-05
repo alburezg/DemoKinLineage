@@ -24,6 +24,7 @@ It extends the two-sex matrix kinship models of [Caswell (2022)](https://doi.org
 - Two-sex models, time-varying (default) and time-invariant
 - The arguments and the output of `DemoKin::kin2sex()`; the lineage parts of a kin type add up to the DemoKin count
 - Output for any combination of lineage types, DemoKin types or partial lineages (for example, all maternal cousins)
+- Kin types can also be requested as kinship paths in anthropological notation, with `output_kin_anthro` (`"MBC"`, `"FeZC"`, `"MM"`)
 - Visualization of the whole kin network as a kinship diagram
 
 ## Installation

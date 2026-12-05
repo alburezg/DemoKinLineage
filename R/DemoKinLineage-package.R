@@ -11,7 +11,7 @@
 #'   [kin2sex_lineage()], has the arguments and the output of
 #'   `DemoKin::kin2sex()`.
 #' @keywords internal
-#' @importFrom data.table := .SD
+#' @importFrom data.table :=
 #' @importFrom magrittr %>%
 "_PACKAGE"
 

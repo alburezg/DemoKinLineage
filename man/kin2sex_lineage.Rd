@@ -21,7 +21,8 @@ kin2sex_lineage(
   output_kin = NULL,
   output_age_focal = NULL,
   output_year_last = FALSE,
-  summary_kin = TRUE
+  summary_kin = TRUE,
+  output_kin_anthro = NULL
 )
 }
 \arguments{
@@ -53,8 +54,9 @@ Optional.}
 
 \item{output_period}{integer. Calendar years to return (time-varying model).}
 
-\item{output_kin}{character. Kin types to return; \code{NULL} (default) returns
-all 32 lineage types. See Details.}
+\item{output_kin}{character. Kin types to return, as lineage codes or
+DemoKin codes. If both \code{output_kin} and \code{output_kin_anthro} are \code{NULL}
+(default), all 32 lineage types are returned. See Details.}
 
 \item{output_age_focal}{integer. Focal ages to keep in the output.}
 
@@ -63,6 +65,10 @@ all 32 lineage types. See Details.}
 
 \item{summary_kin}{logical. Return \code{kin_summary} together with \code{kin_full}.
 Default \code{TRUE}.}
+
+\item{output_kin_anthro}{character. Kin types to return, as kinship paths
+(\code{"MP"}, \code{"FeBC"}, \code{"MM"}), instead of \code{output_kin}. Default \code{NULL}. See
+Details.}
 }
 \value{
 A list with:
@@ -115,6 +121,19 @@ cousins: every type of the base whose lineage letters start with the
 requested ones) and DemoKin's grouped aliases \code{"s"}, \code{"n"}, \code{"a"}, \code{"c"},
 also with lineage letters (\code{"a-p"} = the father's siblings).
 
+\strong{Kinship paths.} \code{output_kin_anthro} takes kin types written as the
+paths used by anthropologists, read from Focal outwards: \code{M} mother, \code{F}
+father, \code{D} daughter, \code{S} son, \code{Z} sister, \code{B} brother, \code{P} parent, \code{C}
+child, \code{G} sibling, with \code{e} or \code{y} before a sibling for older or younger.
+\code{"MP"} gives the same kin as \code{"gm-m"} and \code{"FeBC"} the same as \code{"coa-pp"}.
+\code{P}, \code{C} and \code{G} leave the sex open and a missing \code{e}/\code{y} the birth order,
+so \code{"FG"} returns the father's older and younger siblings together and
+\code{"PP"} all grandparents. A sex-specific last letter keeps only kin of that
+sex: \code{"MM"} is the mother's mother and \code{"FBD"} the daughters of the
+father's brothers. The column \code{anthro} of \link{demokin_lineage_codes} lists
+the path of every code. Give either \code{output_kin} or \code{output_kin_anthro},
+not both.
+
 \strong{Siblings.} All siblings are the children of Focal's mother, for a
 Focal of either sex (younger siblings are recruited through the mother's
 fertility, as in DemoKin; older siblings are the children a woman had
@@ -131,6 +150,11 @@ k <- kin2sex_lineage(pak_pf, pak_pm, pak_ff, pak_fm,
                      nf = pak_nf, nm = pak_nm,
                      output_period = 2000, output_kin = c("gm-m", "gm-p"))
 head(k$kin_summary)
+# Kinship paths, with the sex of the kin in the code (mother's mother,
+# mother's father, father's mother, father's father), stable model for 2000
+kp <- kin2sex_lineage(pak_pf[, "2000"], pak_pm[, "2000"], pak_ff[, "2000"], pak_fm[, "2000"],
+                      time_invariant = TRUE, output_kin_anthro = c("MM", "MF", "FM", "FF"))
+head(kp$kin_summary)
 # All 32 lineage kin types for the 1980 birth cohort
 \donttest{
 k80 <- kin2sex_lineage(pak_pf, pak_pm, pak_ff, pak_fm,

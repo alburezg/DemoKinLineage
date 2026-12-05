@@ -32,9 +32,7 @@ age (same length).}
 birth (sum to 1). Both are computed from the stable population when either
 is \code{NULL}.}
 
-\item{output_kin}{character. Lineage kin codes to return (\code{NULL} = all 32).
-Only exact lineage codes are accepted here; \code{\link[=kin2sex_lineage]{kin2sex_lineage()}} also
-accepts DemoKin codes and partial lineage codes.}
+\item{output_kin}{character. Lineage kin codes to return (\code{NULL} = all 32).}
 
 \item{list_output}{logical. Return the list of kin matrices (\verb{4A x A}, Focal's
 age in columns) instead of a data frame. Default \code{FALSE}.}

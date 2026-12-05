@@ -73,7 +73,7 @@ plot_diagram <- function(kin_total, rounding = 2, title = NULL, cex = 1,
   key <- paste(kt$kin, kt$sex_kin)
   lay$count <- kt$count[match(paste(lay$kin, lay$sex_kin), key)]
 
-  # --- device and coordinate system -------------------------------------
+  # device and coordinate system
   op <- graphics::par(no.readonly = TRUE)
   on.exit(graphics::par(op), add = TRUE)
   graphics::par(mar = c(1.2, 0.3, if (is.null(title)) 0.3 else 2, 0.3), xpd = NA, ...)
@@ -89,8 +89,8 @@ plot_diagram <- function(kin_total, rounding = 2, title = NULL, cex = 1,
   xin <- pin[1] / (usr[2] - usr[1])
   yin <- pin[2] / (usr[4] - usr[3])
   r_in <- 0.105 * cex                      # symbol radius, inches
-  rx <- r_in / xin                        # radius in user units, x
-  ry <- r_in / yin                        # radius in user units, y
+  rx <- r_in / xin                        # the same radius in user units
+  ry <- r_in / yin
   cex_count <- 0.55 * cex
   cex_code <- 0.6 * cex
   bar_drop <- 0.56                        # sibling bar sits this far below the parents' row
@@ -127,7 +127,7 @@ plot_diagram <- function(kin_total, rounding = 2, title = NULL, cex = 1,
   # where a descent line leaves a single symbol: below its count (below its label for Focal)
   lay$y_out <- ifelse(lay$kin == "Focal", lay$y_code, lay$y_count) - sh / 2 - 0.03
 
-  # --- lines: couples and descent ---------------------------------------
+  # lines: couples and descent
   couple_link <- function(k) {
     p <- pair(k)
     f <- p[p$sex_kin == "f", ]; m <- p[p$sex_kin == "m", ]
@@ -176,14 +176,14 @@ plot_diagram <- function(kin_total, rounding = 2, title = NULL, cex = 1,
   from_symbol("mgd", "f", "mmggd"); from_symbol("mgd", "m", "mpggd")
   from_symbol("pgd", "f", "pmggd"); from_symbol("pgd", "m", "ppggd")
 
-  # --- symbols ------------------------------------------------------------
+  # symbols
   for (i in seq_len(nrow(lay))) {
     is_focal <- lay$kin[i] == "Focal"
     fill <- if (is_focal) "black" else "white"
     if (lay$sex_kin[i] == "f") circle(lay$x[i], lay$y[i], fill) else triangle(lay$x[i], lay$y[i], fill)
   }
 
-  # --- counts and codes ---------------------------------------------------
+  # counts and codes
   for (i in seq_len(nrow(lay))) {
     if (lay$kin[i] == "Focal") next
     boxed_text(lay$x[i], lay$y_count[i],
@@ -200,7 +200,7 @@ plot_diagram <- function(kin_total, rounding = 2, title = NULL, cex = 1,
     }
   }
 
-  # --- legend ---------------------------------------------------------------
+  # legend
   yl <- yr[1] + 0.08
   xl <- xr[1] + 0.6
   circle(xl, yl, "white"); graphics::text(xl + 0.6, yl, "female kin", adj = 0, cex = cex_code)
@@ -241,9 +241,7 @@ check_kin_total_diagram <- function(kin_total) {
   if (length(missing))
     stop("kin_total is missing the lineage codes: ", paste(missing, collapse = ", "),
          ". All 32 lineage codes are needed.")
-  bad_sex <- setdiff(unique(kt$sex_kin), c("f", "m"))
-  if (length(bad_sex) || anyNA(kt$sex_kin))
-    stop("sex_kin must be 'f' or 'm'.")
+  if (!all(kt$sex_kin %in% c("f", "m"))) stop("sex_kin must be 'f' or 'm'.")
   key <- paste(kt$kin, kt$sex_kin)
   if (anyDuplicated(key))
     stop("kin_total has more than one row for some kin and sex_kin (",

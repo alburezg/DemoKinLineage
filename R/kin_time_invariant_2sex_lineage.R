@@ -25,8 +25,6 @@
 #'   birth (sum to 1). Both are computed from the stable population when either
 #'   is `NULL`.
 #' @param output_kin character. Lineage kin codes to return (`NULL` = all 32).
-#'   Only exact lineage codes are accepted here; [kin2sex_lineage()] also
-#'   accepts DemoKin codes and partial lineage codes.
 #' @param list_output logical. Return the list of kin matrices (`4A x A`, Focal's
 #'   age in columns) instead of a data frame. Default `FALSE`.
 #' @return A data frame with columns `age_focal`, `sex_kin`, `kin`, `age_kin`,
