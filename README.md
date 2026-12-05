@@ -231,26 +231,6 @@ Every function and argument is documented in the help pages:
 - `rename_kin()`: labels for the lineage codes
 - `plot_diagram()`: the kinship diagram
 
-## Contributors
-
-- **Diego Alburez-Gutierrez** (Max Planck Institute for Demographic
-  Research) developed the package.
-
-The package builds on `DemoKin` and on the work of its contributors.
-
-## Citation
-
-Alburez-Gutierrez, Diego. (2026) DemoKinLineage: Kinship models by
-maternal and paternal lineage. URL:
-<https://github.com/alburezg/DemoKinLineage>.
-
-## Get involved!
-
-`DemoKinLineage` is under development. If you’re interested in
-contributing, please get in touch, create an
-[issue](https://github.com/alburezg/DemoKinLineage/issues), or submit a
-pull request.
-
 ## License
 
 This project is licensed under the MIT License - see the LICENSE file
