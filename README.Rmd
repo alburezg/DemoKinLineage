@@ -10,7 +10,6 @@ knitr::opts_chunk$set(
   out.width = "100%"
 )
 pkgload::load_all(quiet = TRUE)
-library(knitr)
 ```
 
 # DemoKinLineage
@@ -39,51 +38,107 @@ library(DemoKinLineage)
 
 ## Usage
 
-A lineage code is the DemoKin code followed by a hyphen and one letter per intermediate relative, read from Focal outwards: `m` for a link through a female relative, `p` for a link through a male relative.
-So `gm-m` are the mother's parents, `gm-p` the father's parents, and `coa-mp` the children of the mother's older brothers.
-The sex of the kin is given by the column `sex_kin`, as in DemoKin.
-The 32 codes are listed in the data set `demokin_lineage_codes`.
+The code below can be copied and run as it is after installing the package.
 
-Here's a basic example of how to use DemoKinLineage:
-
-```{r usage, warning = FALSE, message = FALSE, fig.width = 8, fig.height = 5, dpi = 150}
-# Run a two-sex time-varying kinship model with rates for Pakistan, 1950-2023
-kin_results <- kin2sex_lineage(
-  pf = pak_pf, pm = pak_pm,   # Survival probabilities, women and men
-  ff = pak_ff, fm = pak_fm,   # Fertility rates, women and men
-  nf = pak_nf, nm = pak_nm,   # Population, for the ages of parents at birth
-  output_period = 2000,       # Kin of women of all ages in the year 2000
-  output_kin = c("gm-m", "gm-p", "oa-m", "oa-p", "ya-m", "ya-p")
-)
-
-# Visualize the expected number of living relatives by age
-kin_results$kin_summary %>%
-  ggplot2::ggplot(ggplot2::aes(age_focal, count_living, colour = sex_kin)) +
-  ggplot2::geom_line() +
-  ggplot2::facet_wrap(~kin, scales = "free_y") +
-  ggplot2::labs(
-    title = "Expected number of living relatives by age and lineage",
-    x = "Age of focal individual",
-    y = "Number of relatives",
-    colour = "Sex of kin"
-  )
+```{r libraries, message = FALSE}
+library(DemoKinLineage)
+library(dplyr)
+library(ggplot2)
 ```
 
-The whole kin network of a focal person of a given age can be drawn as a kinship diagram, with circles for female and triangles for male kin, the mother's side on the left and the father's side on the right:
+### Data
+
+The package contains rates for Pakistan from 1950 to 2023, from the UN World Population Prospects 2024. Each object is a matrix with ages 0 to 100 in rows and years in columns:
+
+- `pak_pf`, `pak_pm`: probabilities of surviving from age x to x + 1, women and men
+- `pak_ff`, `pak_fm`: fertility rates, women and men (`pak_fm` is the female schedule shifted six years towards older ages; it is illustrative)
+- `pak_nf`, `pak_nm`: population on 1 January, women and men
+
+```{r data}
+dim(pak_pf)
+pak_ff[c("20", "25", "30", "35"), c("1950", "2000", "2023")]
+```
+
+Your own data must have the same layout: one row per single year of age, one column per year, with the years as column names.
+
+### Running the model
+
+`kin2sex_lineage()` takes the same arguments as `DemoKin::kin2sex()`. Here, the kin of women (`sex_focal = "f"`, the default) of every age in the year 2000:
+
+```{r run, message = FALSE}
+kin_2000 <- kin2sex_lineage(
+  pf = pak_pf, pm = pak_pm,   # survival, women and men
+  ff = pak_ff, fm = pak_fm,   # fertility, women and men
+  nf = pak_nf, nm = pak_nm,   # population, for the ages of parents at birth
+  output_period = 2000        # kin of women of all ages in 2000
+)
+```
+
+For a birth cohort use `output_cohort` instead of `output_period`; for the stable (time-invariant) model give vectors of rates for one year and `time_invariant = TRUE`.
+
+### Output
+
+The result is a list with two data frames. `kin_full` has the expected number of living kin (`living`) and of kin dying during the year (`dead`) by age of Focal (`age_focal`), kin type (`kin`), sex of the kin (`sex_kin`) and age of the kin (`age_kin`):
+
+```{r output-full}
+head(kin_2000$kin_full)
+```
+
+`kin_summary` sums over the age of the kin and gives their mean age and the cumulative number of deaths:
+
+```{r output-summary}
+kin_2000$kin_summary %>%
+  filter(age_focal == 30, kin %in% c("gm-m", "gm-p"))
+```
+
+The `kin` column holds 32 lineage codes: the DemoKin code, a hyphen, and one letter for each relative between Focal and the kin, `m` for a woman and `p` for a man (`gm-m`: the mother's parents; `coa-mp`: the children of the mother's older brothers). `rename_kin()` adds labels, and `demokin_lineage_codes` lists all codes:
+
+```{r codes}
+demokin_lineage_codes %>%
+  filter(kin %in% c("gm-m", "gm-p", "oa-m", "coa-mp")) %>%
+  select(kin, anthro, Labels_2sex)
+```
+
+### Choosing kin types
+
+`output_kin` selects kin by lineage code or DemoKin code; DemoKin codes and partial codes are sums of lineage types (`"c-m"`: all cousins on the mother's side). `output_kin_anthro` does the same with kinship paths: `M` mother, `F` father, `Z` sister, `B` brother, `D` daughter, `S` son, `P` parent, `G` sibling, `C` child, with `e`/`y` for older/younger. A sex-specific last letter keeps only kin of that sex. Only one of the two arguments can be given.
+
+```{r choose, message = FALSE}
+cousins <- kin2sex_lineage(pak_pf, pak_pm, pak_ff, pak_fm, nf = pak_nf, nm = pak_nm,
+                           output_period = 2000,
+                           output_kin_anthro = c("MZC", "MBC", "FZC", "FBC"))
+
+cousins$kin_summary %>%
+  filter(age_focal %in% c(0, 30, 60)) %>%
+  group_by(age_focal, kin) %>%
+  summarise(count = sum(count_living), .groups = "drop") %>%
+  rename_kin(sex = "2sex")
+```
+
+### Plots
+
+```{r plot, fig.width = 8, fig.height = 4.5, dpi = 150}
+kin_2000$kin_summary %>%
+  filter(kin %in% c("gm-m", "gm-p", "oa-m", "oa-p")) %>%
+  rename_kin(sex = "2sex") %>%
+  ggplot(aes(age_focal, count_living, colour = sex_kin)) +
+  geom_line() +
+  facet_wrap(~kin_label, scales = "free_y") +
+  labs(x = "Age of Focal in 2000", y = "Expected number of living kin", colour = "Sex of kin")
+```
+
+`plot_diagram()` draws the whole network for one age of Focal, with circles for female and triangles for male kin, the mother's side on the left and the father's side on the right:
 
 ```{r diagram, fig.width = 10, fig.height = 8, dpi = 100}
-all_kin <- kin2sex_lineage(pak_pf, pak_pm, pak_ff, pak_fm,
-                           nf = pak_nf, nm = pak_nm, output_period = 2000)
-
-all_kin$kin_summary %>%
-  dplyr::filter(age_focal == 30) %>%
-  dplyr::select(kin, sex_kin, count = count_living) %>%
+kin_2000$kin_summary %>%
+  filter(age_focal == 30) %>%
+  select(kin, sex_kin, count = count_living) %>%
   plot_diagram(title = "Expected living kin of a woman aged 30, Pakistan 2000")
 ```
 
 ## Documentation
 
-The vignette goes through the lineage codes, the data, the kinship diagram, and the grandparents, aunts and uncles by lineage:
+The vignette reproduces the example of the paper that describes the method. [Read it online](https://raw.githack.com/alburezg/DemoKinLineage/main/doc/lineage_kinship.html), or open it in R:
 
 ```{r, eval = FALSE}
 vignette("lineage_kinship", package = "DemoKinLineage")
