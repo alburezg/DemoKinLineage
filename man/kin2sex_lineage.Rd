@@ -79,7 +79,14 @@ the year, or at Focal's exact age in the stable model) and \code{dead} (expected
 number dying during the following year).}
 \item{kin_summary}{indicators by \code{age_focal}, \code{kin}, \code{sex_kin} and
 \code{year}/\code{cohort}: \code{count_living}, \code{mean_age}, \code{sd_age}, \code{count_dead},
-\code{count_cum_dead}, \code{mean_age_lost}, computed as in DemoKin.}
+\code{count_cum_dead}, \code{mean_age_lost}, as in DemoKin. \code{count_dead} is the
+number of kin dying during the year. \code{count_cum_dead} is the number of kin
+deaths experienced by Focal from birth to the end of that year, and
+\code{mean_age_lost} the mean age of Focal at those deaths; both follow Focal's
+own cohort, also for period output and when \code{output_age_focal} selects
+some ages. Kin deaths before the start of the year are
+\code{count_cum_dead - count_dead}. In the time-varying model both are \code{NA}
+for Focals born before the first year of the rates.}
 }
 With \code{summary_kin = FALSE}, only \code{kin_full}.
 }

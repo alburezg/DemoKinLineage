@@ -34,6 +34,10 @@
 #'   not projected). The year after the last input year is included because
 #'   the deaths of the last year are read from it; [kin2sex_lineage()] drops
 #'   it unless `output_year_last = TRUE`.
+#'   With yearly steps, the attribute `cum_dead` holds, by year, Focal age,
+#'   kin and sex of kin, the kin deaths experienced by Focal before the start
+#'   of the year along her cohort (`NA` for Focals born before the first
+#'   year); [kin2sex_lineage()] uses it for `count_cum_dead`.
 #' @references Caswell, H. and Song, X. (2021). The formal demography of
 #'   kinship III: Kinship dynamics with time-varying demographic rates.
 #'   Demographic Research, 45, 517-546.
@@ -90,11 +94,42 @@ kin_time_variant_2sex_lineage <- function(pf, pm, ff, fm,
   out_sel <- output_period_cohort_combination(output_cohort, output_period, age = age, years_data = years_data)
   ages_by_year <- lapply(split(out_sel$age, out_sel$year), function(a) sort(unique(a)))
   store <- list()
+  # Kin deaths experienced by Focal since birth, before the start of the year,
+  # summed over the ages of the kin: one 2 x A matrix per kin type (rows: kin
+  # sex f, m; columns: Focal age), with the same sum weighted by Focal's age
+  # (for mean_age_lost). Followed along each cohort, whatever the output, so
+  # that kin2sex_lineage() can give cumulative deaths for period output and for
+  # a subset of Focal ages. NA for Focals born before the first year, whose
+  # earlier kin deaths are not projected. Needs one column of Focal age per
+  # time step (year_step = 1).
+  track_cum <- year_step == 1
+  if (track_cum) {
+    cum0 <- matrix(NA_real_, 2, A)
+    cum0[, 1] <- 0
+    cumd <- stats::setNames(rep(list(cum0), length(keep_kin)), keep_kin)
+    cuma <- cumd
+  }
+  update_cum <- function(K) {
+    for (k in keep_kin) {
+      D <- K[[k]][(2 * A + 1):(4 * A), , drop = FALSE]
+      d <- rbind(colSums(D[1:A, , drop = FALSE]), colSums(D[(A + 1):(2 * A), , drop = FALSE]))
+      # column x + 1 of K holds the deaths during the year of Focal aged x at its start
+      nd <- na <- cum0
+      nd[, 2:A] <- cumd[[k]][, 1:(A - 1)] + d[, 2:A]
+      na[, 2:A] <- cuma[[k]][, 1:(A - 1)] + d[, 2:A] * rep(0:(A - 2), each = 2)
+      cumd[[k]] <<- nd
+      cuma[[k]] <<- na
+    }
+  }
   keep_year <- function(K, Y) {
     Y <- as.character(Y)
     if (!Y %in% names(ages_by_year)) return(invisible(NULL))
     a <- ages_by_year[[Y]]
     store[[Y]] <<- list(ages = a, kin = lapply(K[keep_kin], function(x) x[, a + 1, drop = FALSE]))
+    if (track_cum) {
+      store[[Y]]$cumd <<- lapply(cumd, function(x) x[, a + 1, drop = FALSE])
+      store[[Y]]$cuma <<- lapply(cuma, function(x) x[, a + 1, drop = FALSE])
+    }
   }
 
   message("Running kinship model...")
@@ -118,12 +153,16 @@ kin_time_variant_2sex_lineage <- function(pf, pm, ff, fm,
     }
     pkin <- timevarying_kin_2sex_lineage(pf[, t], pm[, t], ff[, t], fm[, t], birth_female[t],
                                          pit = c(pif[, t], pim[, t]), sex_focal = sex_focal, pkin = pkin)
+    if (track_cum) update_cum(pkin)
     keep_year(pkin, years_data[t] + year_step)
   }
 
   message(" Preparing output...")
   if (list_output) {
-    for (i in seq_along(store)) names(store[[i]]$kin) <- to_public_code(names(store[[i]]$kin))
+    for (i in seq_along(store)) {
+      names(store[[i]]$kin) <- to_public_code(names(store[[i]]$kin))
+      store[[i]]$cumd <- store[[i]]$cuma <- NULL
+    }
     return(store)
   }
   years_stored <- as.integer(names(store))
@@ -146,7 +185,19 @@ kin_time_variant_2sex_lineage <- function(pf, pm, ff, fm,
   out <- data.table::rbindlist(out)
   if (!is.null(output_period)) out <- out[out$year %in% output_period, ]
   data.table::setcolorder(out, c("year", "cohort", "age_focal", "sex_kin", "kin", "age_kin", "living", "dead"))
-  out[]
+  out <- out[]
+  if (track_cum) {
+    cum <- data.table::rbindlist(lapply(seq_along(store), function(i) {
+      a <- store[[i]]$ages
+      data.table::rbindlist(lapply(names(store[[i]]$cumd), function(k) data.table::data.table(
+        year = years_stored[i], age_focal = rep(as.integer(a), each = 2),
+        sex_kin = rep(c("f", "m"), times = length(a)), kin = to_public_code(k),
+        cum_dead = as.vector(store[[i]]$cumd[[k]]), cum_dead_age = as.vector(store[[i]]$cuma[[k]]))))
+    }))
+    if (!is.null(output_period)) cum <- cum[cum$year %in% output_period, ]
+    data.table::setattr(out, "cum_dead", cum)
+  }
+  out
 }
 
 #' One-year projection of the lineage kin matrices

@@ -60,6 +60,10 @@ and \code{dead} (kin dying during the year, \code{NA} where the following year w
 not projected). The year after the last input year is included because
 the deaths of the last year are read from it; \code{\link[=kin2sex_lineage]{kin2sex_lineage()}} drops
 it unless \code{output_year_last = TRUE}.
+With yearly steps, the attribute \code{cum_dead} holds, by year, Focal age,
+kin and sex of kin, the kin deaths experienced by Focal before the start
+of the year along her cohort (\code{NA} for Focals born before the first
+year); \code{\link[=kin2sex_lineage]{kin2sex_lineage()}} uses it for \code{count_cum_dead}.
 }
 \description{
 Time-varying version of the lineage kinship model: Caswell's

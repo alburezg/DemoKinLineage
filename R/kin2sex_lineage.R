@@ -94,7 +94,14 @@
 #'   number dying during the following year).}
 #'  \item{kin_summary}{indicators by `age_focal`, `kin`, `sex_kin` and
 #'   `year`/`cohort`: `count_living`, `mean_age`, `sd_age`, `count_dead`,
-#'   `count_cum_dead`, `mean_age_lost`, computed as in DemoKin.}
+#'   `count_cum_dead`, `mean_age_lost`, as in DemoKin. `count_dead` is the
+#'   number of kin dying during the year. `count_cum_dead` is the number of kin
+#'   deaths experienced by Focal from birth to the end of that year, and
+#'   `mean_age_lost` the mean age of Focal at those deaths; both follow Focal's
+#'   own cohort, also for period output and when `output_age_focal` selects
+#'   some ages. Kin deaths before the start of the year are
+#'   `count_cum_dead - count_dead`. In the time-varying model both are `NA`
+#'   for Focals born before the first year of the rates.}
 #' }
 #' With `summary_kin = FALSE`, only `kin_full`.
 #' @references
@@ -138,6 +145,7 @@ kin2sex_lineage <- function(pf = NULL, pm = NULL, ff = NULL, fm = NULL,
   sex_focal <- match.arg(sex_focal, c("f", "m"))
   map <- expand_lineage_kin(output_kin, output_kin_anthro)
   kin_needed <- unique(map$kin)
+  cum <- NULL
 
   if (time_invariant) {
     if (is.matrix(pf)) {
@@ -163,19 +171,41 @@ kin2sex_lineage <- function(pf = NULL, pm = NULL, ff = NULL, fm = NULL,
                                               nf = nf, nm = nm,
                                               output_cohort = output_cohort, output_period = output_period,
                                               output_kin = kin_needed)
+    # kin deaths before each year along Focal's cohort, for count_cum_dead
+    cum <- attr(kin_full, "cum_dead")
+    data.table::setattr(kin_full, "cum_dead", NULL)
     if (!output_year_last) kin_full <- kin_full[year <= max(years_data)]
     message("Assuming stable population before ", min(years_data), ".")
   }
 
   # sum lineage components under the requested labels; paths such as "MM" also fix the sex of the kin
-  if (!identical(map$label, map$kin) || any(!is.na(map$sex))) kin_full <- regroup_lineage(kin_full, map)
+  if (!identical(map$label, map$kin) || any(!is.na(map$sex))) {
+    kin_full <- regroup_lineage(kin_full, map)
+    if (!time_invariant && !is.null(cum))
+      cum <- regroup_lineage(cum, map, keys = c("year", "age_focal", "sex_kin", "kin"),
+                             vals = c("cum_dead", "cum_dead_age"))
+  }
   data.table::setcolorder(kin_full, c("year", "cohort", "age_focal", "sex_kin", "kin", "age_kin", "living", "dead"))
+  kin_all_ages <- kin_full
   if (!is.null(output_age_focal)) kin_full <- kin_full[age_focal %in% output_age_focal]
   data.table::setorder(kin_full, year, kin, sex_kin, age_kin, age_focal, na.last = TRUE)
 
   if (!summary_kin) return(as.data.frame(kin_full))
   group_vars <- if (!is.null(output_cohort)) "cohort" else if (!is.null(output_period)) "year" else c("year", "cohort")
-  if (time_invariant) group_vars <- c("year", "cohort")
-  kin_summary <- kin_summary_lineage(kin_full, group_vars)
+  if (time_invariant) {
+    # stable model: Focal ages form one life course; sum over all ages, then select
+    kin_summary <- kin_summary_lineage(kin_all_ages, c("year", "cohort"))
+    if (!is.null(output_age_focal)) kin_summary <- kin_summary[kin_summary$age_focal %in% output_age_focal, ]
+  } else {
+    if (is.null(cum)) {
+      message("count_cum_dead and mean_age_lost need yearly steps; returned as NA.")
+      cum <- data.table::data.table(year = integer(0), age_focal = integer(0), sex_kin = character(0),
+                                    kin = character(0), cum_dead = numeric(0), cum_dead_age = numeric(0))
+    }
+    kin_summary <- kin_summary_lineage(kin_full, group_vars, cum)
+    if (anyNA(kin_summary$count_cum_dead[!is.na(kin_summary$count_dead)]))
+      message("count_cum_dead and mean_age_lost are NA for Focals born before ", min(years_data),
+              ": their kin deaths before that year are not projected.")
+  }
   list(kin_full = as.data.frame(kin_full), kin_summary = kin_summary)
 }

@@ -189,3 +189,38 @@ test_that("rename_kin() labels kinship paths", {
                  "Cousins", "Parents", "Mother", NA))
   expect_equal(rename_kin(df, "auto")$kin_label[1], "Maternal grandfather")
 })
+
+test_that("count_cum_dead follows Focal's cohort whatever the output", {
+  run <- function(...) suppressMessages(kin2sex_lineage(pak_pf[, yrs], pak_pm[, yrs], pak_ff[, yrs], pak_fm[, yrs],
+                                                        nf = pak_nf[, yrs], nm = pak_nm[, yrs], ...)$kin_summary)
+  pick <- function(s, age) {
+    s <- data.table::as.data.table(s)[age_focal == age]
+    data.table::setorder(s, kin, sex_kin)
+    s[, list(kin, sex_kin, count_dead, count_cum_dead, mean_age_lost)]
+  }
+  for (req in list(list(output_kin = c("gm-m", "a")), list(output_kin_anthro = c("MM", "FBC")))) {
+    co <- do.call(run, c(list(output_cohort = 1992), req))
+    # cohort output for all ages: the running sum over Focal ages
+    cs <- data.table::as.data.table(co)[order(kin, sex_kin, age_focal)]
+    expect_equal(cs$count_cum_dead, cs[, cumsum(count_dead), by = c("kin", "sex_kin")]$V1, tolerance = 1e-12)
+    ref <- pick(co, 7)
+    expect_equal(pick(do.call(run, c(list(output_period = 1999), req)), 7), ref, tolerance = 1e-12)
+    expect_equal(pick(do.call(run, c(list(output_period = 1999, output_age_focal = 5:8), req)), 7), ref, tolerance = 1e-12)
+    expect_equal(pick(do.call(run, c(list(output_cohort = 1992, output_age_focal = 7), req)), 7), ref, tolerance = 1e-12)
+    expect_equal(pick(subset(do.call(run, req), year == 1999), 7), ref, tolerance = 1e-12)
+  }
+  # Focals born before the first year of the rates
+  p <- run(output_period = 1995, output_kin = "gm-m")
+  expect_true(all(is.na(p$count_cum_dead[p$age_focal > 5])))
+  expect_false(anyNA(p$count_cum_dead[p$age_focal <= 5]))
+  expect_message(kin2sex_lineage(pak_pf[, yrs], pak_pm[, yrs], pak_ff[, yrs], pak_fm[, yrs],
+                                 output_period = 1995, output_kin = "m"), "born before 1990")
+})
+
+test_that("stable model: count_cum_dead does not depend on output_age_focal", {
+  s <- function(...) kin2sex_lineage(pak_pf[, "2000"], pak_pm[, "2000"], pak_ff[, "2000"], pak_fm[, "2000"],
+                                     time_invariant = TRUE, output_kin = c("gm-m", "a"), ...)$kin_summary
+  all <- s()
+  sub <- s(output_age_focal = c(20, 40))
+  expect_equal(sub, all[all$age_focal %in% c(20, 40), ], ignore_attr = TRUE)
+})

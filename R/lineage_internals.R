@@ -390,8 +390,15 @@ output_period_cohort_combination <- function(output_cohort = NULL, output_period
 }
 
 # Summary indicators of kin_full, as DemoKin's kin2sex() computes them.
-kin_summary_lineage <- function(kin_full, group_vars) {
-  living <- dead <- age_kin <- age_focal <- count_dead <- NULL
+# `cum` (time-varying model): kin deaths experienced by Focal before the start
+# of each year, followed along her cohort (attribute "cum_dead" of
+# kin_time_variant_2sex_lineage()); count_cum_dead and mean_age_lost are built
+# from it, so that they refer to Focal's own life whatever the output. Without
+# `cum` (stable model) they are running sums over the Focal ages of kin_full,
+# which must then hold all ages from 0.
+kin_summary_lineage <- function(kin_full, group_vars, cum = NULL) {
+  living <- dead <- age_kin <- age_focal <- count_dead <- cohort <- year <- yr <- NULL
+  cum_dead <- cum_dead_age <- NULL
   kf <- data.table::as.data.table(kin_full)
   grp <- c("age_focal", "kin", "sex_kin", group_vars)
   grp0 <- c("kin", "sex_kin", group_vars)
@@ -402,9 +409,18 @@ kin_summary_lineage <- function(kin_full, group_vars) {
          sd_age = (sum(living * age_kin^2) / tot - ma^2)^0.5)
   }, by = grp]
   s2 <- kf[, list(count_dead = sum(dead)), by = grp]
-  data.table::setorderv(s2, c(grp0, "age_focal"))
-  s2[, `:=`(count_cum_dead = cumsum(count_dead),
-            mean_age_lost = cumsum(count_dead * age_focal) / cumsum(count_dead)), by = grp0]
+  if (is.null(cum)) {
+    data.table::setorderv(s2, c(grp0, "age_focal"))
+    s2[, `:=`(count_cum_dead = cumsum(count_dead),
+              mean_age_lost = cumsum(count_dead * age_focal) / cumsum(count_dead)), by = grp0]
+  } else {
+    s2[, yr := if ("year" %in% group_vars) year else cohort + age_focal]
+    cm <- cum[, list(yr = year, age_focal, kin, sex_kin, cum_dead, cum_dead_age)]
+    s2 <- merge(s2, cm, by = c("yr", "age_focal", "kin", "sex_kin"), all.x = TRUE, sort = FALSE)
+    s2[, `:=`(count_cum_dead = cum_dead + count_dead,
+              mean_age_lost = (cum_dead_age + count_dead * age_focal) / (cum_dead + count_dead))]
+    s2 <- s2[, c(grp, "count_dead", "count_cum_dead", "mean_age_lost"), with = FALSE]
+  }
   out <- merge(s1, s2, by = grp, all = TRUE)
   data.table::setorderv(out, grp)
   dplyr::as_tibble(out)
@@ -412,10 +428,12 @@ kin_summary_lineage <- function(kin_full, group_vars) {
 
 # Sum lineage components under the labels requested in output_kin, keeping
 # only the kin of one sex when the request fixes it (paths such as "MM").
-regroup_lineage <- function(kin_full, map) {
-  living <- dead <- kin <- sex_kin <- NULL
+# The same for the cumulative deaths table, with its own keys and values.
+regroup_lineage <- function(kin_full, map,
+                            keys = c("year", "cohort", "age_focal", "sex_kin", "kin", "age_kin"),
+                            vals = c("living", "dead")) {
+  kin <- sex_kin <- .SD <- NULL
   kf <- data.table::as.data.table(kin_full)
-  keys <- c("year", "cohort", "age_focal", "sex_kin", "kin", "age_kin")
   out <- lapply(unique(map$label), function(lab) {
     comp <- map$kin[map$label == lab]
     sex <- map$sex[map$label == lab][1]
@@ -423,9 +441,9 @@ regroup_lineage <- function(kin_full, map) {
     if (!is.na(sex)) x <- x[sex_kin == sex]
     if (length(comp) == 1 && comp == lab) return(x)
     x[, kin := lab]
-    x[, list(living = sum(living), dead = sum(dead)), by = keys]
+    x[, lapply(.SD, sum), by = keys, .SDcols = vals]
   })
   out <- data.table::rbindlist(out, use.names = TRUE)
-  data.table::setcolorder(out, c(keys, "living", "dead"))
+  data.table::setcolorder(out, c(keys, vals))
   out
 }

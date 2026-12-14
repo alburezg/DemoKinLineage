@@ -1,3 +1,13 @@
+# DemoKinLineage (development version)
+
+* `count_cum_dead` and `mean_age_lost` in `kin_summary` now follow Focal's own
+  cohort from birth. Before, they were running sums over the rows of the
+  output: for `output_period` they added up deaths of different cohorts, with
+  `output_age_focal` they started at the first age requested, and with neither
+  output argument they equalled `count_dead`. Cohort output for all ages is
+  unchanged. In the time-varying model both are now `NA` for Focals born
+  before the first year of the rates.
+
 # DemoKinLineage 0.2.0
 
 * New argument `output_kin_anthro` in `kin2sex_lineage()`: kin types written
